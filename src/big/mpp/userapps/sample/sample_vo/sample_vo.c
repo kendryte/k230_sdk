@@ -29,6 +29,8 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <stdbool.h>
+#include <errno.h>
+#include <limits.h>
 
 #include "k_module.h"
 #include "k_type.h"
@@ -43,20 +45,54 @@
 
 #include "vo_test_case.h"
 
+/* Fixed: Add helper function for safe integer parsing */
+static int safe_strtol(const char *str, long min_val, long max_val, long *result)
+{
+    char *endptr;
+    errno = 0;
+    long val = strtol(str, &endptr, 10);
+    
+    if (errno == ERANGE || val < min_val || val > max_val)
+    {
+        return -1;
+    }
+    if (endptr == str || *endptr != '\0')
+    {
+        return -1;
+    }
+    *result = val;
+    return 0;
+}
+
 void display_hardware_init()
 {
     // rst display subsystem
     kd_display_reset();
     // set hardware reset;
     kd_display_set_backlight();
-    
+
 }
 
 int main(int argc, char *argv[])
 {
     int test_case;
+    long temp_val;
 
-    test_case = atoi(argv[1]);
+    /* Fixed: Add argument count check */
+    if (argc < 2)
+    {
+        printf("Usage: %s <test_case_number>\n", argv[0]);
+        printf("Test cases: 0-17\n");
+        return -1;
+    }
+
+    /* Fixed: Use safe_strtol with range validation */
+    if (safe_strtol(argv[1], 0, 17, &temp_val) != 0)
+    {
+        printf("Error: Invalid test_case '%s' (must be 0-17)\n", argv[1]);
+        return -1;
+    }
+    test_case = (int)temp_val;
 
     display_hardware_init();
 

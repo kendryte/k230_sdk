@@ -13,7 +13,6 @@ SRCS = $(wildcard $(LOCAL_SRC_DIR)/src/*.c)
 OBJS = $(patsubst %.c,%.o,$(SRCS))
 
 all: $(LIB)
-	@-rm -f $(OBJS)
 	echo "${PWD}/Makefile all"
 
 $(OBJS): %.o : %.c

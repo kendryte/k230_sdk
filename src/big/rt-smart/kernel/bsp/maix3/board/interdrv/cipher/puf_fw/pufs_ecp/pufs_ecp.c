@@ -19,21 +19,21 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
-#include <stdio.h>
-#include <string.h>
-#include "pufs_internal.h"
+#include "pufs_ecc_internal.h"
 #include "pufs_ecp_internal.h"
 #include "pufs_ecp_mprog.h"
+#include "pufs_internal.h"
 #include "pufs_ka_internal.h"
 #include "pufs_kdf_internal.h"
-#include "pufs_ecc_internal.h"
+#include <stdio.h>
+#include <string.h>
 
-struct pufs_ecp_regs* ecp_regs = NULL;
+struct pufs_ecp_regs *ecp_regs = NULL;
 
 /*****************************************************************************
  * Macros
  ****************************************************************************/
-#define MAXELEN 72
+#define MAXELEN        72
 #define ECP_MPMAC_SIZE 16
 #define ECP_MPROG_SIZE 256
 
@@ -45,21 +45,21 @@ static pufs_ecp_version_t ecp_version = ECP_UNSUPPORTED;
 static pufs_mp_version_t mp_version = MP_UNSUPPORTED;
 
 struct ecdp_setting {
-    pufs_ecp_mprog_curve_st* mprog;
-    pufs_ecp_mprog_cmac_st* mpmac;
+    pufs_ecp_mprog_curve_st *mprog;
+    pufs_ecp_mprog_cmac_st *mpmac;
     pufs_ec_name_t name;
     bool isset;
 } ecdp_set;
-static const uint8_t rsa_pss_pad1[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+static const uint8_t rsa_pss_pad1[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 
 /*****************************************************************************
  * Static functions
  ****************************************************************************/
 
 // 定义一个函数，用于替换memcpy()
-static inline void* memcpy4b(void* dest, const void* src, int count)
+static inline void *memcpy4b(void *dest, const void *src, int count)
 {
-    uint32_t *tmp = (uint32_t*)dest, *s = (uint32_t*)src;
+    uint32_t *tmp = (uint32_t *)dest, *s = (uint32_t *)src;
     int c = count / 4;
     while (c--)
         *tmp++ = *s++;
@@ -67,13 +67,13 @@ static inline void* memcpy4b(void* dest, const void* src, int count)
     return dest;
 }
 
-static void _write_ecp_operand(uint32_t pos, const uint8_t* op, uint32_t elen)
+static void _write_ecp_operand(uint32_t pos, const uint8_t *op, uint32_t elen)
 {
     uint32_t wlen = ((elen + 3) / 4) * 4;
     memset(pufs_buffer, 0, wlen);
     if (op != NULL)
         reverse(pufs_buffer, op, elen);
-    memcpy4b((uint8_t*)ecp_regs->data + wlen * pos, pufs_buffer, wlen);
+    memcpy4b((uint8_t *)ecp_regs->data + wlen * pos, pufs_buffer, wlen);
 }
 /**
  * @brief Reset the target oeprand to zero
@@ -92,7 +92,7 @@ static void reset_ecp_operand(uint32_t pos, uint32_t elen)
  * @param op The operand
  * @param elen The length in bytes of the operand stored in SRAM
  */
-static void write_ecp_operand(uint32_t pos, const uint8_t* op, uint32_t elen)
+static void write_ecp_operand(uint32_t pos, const uint8_t *op, uint32_t elen)
 {
     _write_ecp_operand(pos, op, elen);
 }
@@ -100,7 +100,7 @@ static void write_ecp_operand(uint32_t pos, const uint8_t* op, uint32_t elen)
  * @brief Wrapper function of _read_ecp_operand() to set false as the
  *        default value of the last parameter if not provided.
  */
-#define read_ecp_operand(pos, res, ...) \
+#define read_ecp_operand(pos, res, ...)                                        \
     _read_ecp_operand(pos, res, DEF_ARG(__VA_ARGS__, false))
 /**
  * @brief Read resulting operands from SRAM
@@ -110,15 +110,15 @@ static void write_ecp_operand(uint32_t pos, const uint8_t* op, uint32_t elen)
  * @param elen      The length in bytes of the resulting operand stored in SRAM
  * @prarm oss_2e2s  Indication of 2e2s_oss read.
  */
-static void read_ecp_operand(uint32_t pos, uint8_t* res, uint32_t elen,
-    bool oss_2e2s)
+static void read_ecp_operand(uint32_t pos, uint8_t *res, uint32_t elen,
+                             bool oss_2e2s)
 {
     uint32_t wlen = ((elen + 3) / 4) * 4;
     uint32_t rlen = wlen;
     if (oss_2e2s)
         rlen = ((elen * 2 + 3) / 4) * 4;
 
-    memcpy4b(pufs_buffer, (uint8_t*)ecp_regs->data + wlen * pos, rlen);
+    memcpy4b(pufs_buffer, (uint8_t *)ecp_regs->data + wlen * pos, rlen);
     reverse(res, pufs_buffer, (oss_2e2s ? (elen * 2) : elen));
 }
 /**
@@ -176,9 +176,9 @@ static pufs_mp_version_t get_mp_version(uint32_t mp_ver)
  * @param[in]  rsatype  RSA type.
  * @return              SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t pufs_rsa_get_field_elen(pufs_ecp_field_t* field,
-    uint32_t* elen,
-    pufs_rsa_type_t rsatype)
+static pufs_status_t pufs_rsa_get_field_elen(pufs_ecp_field_t *field,
+                                             uint32_t *elen,
+                                             pufs_rsa_type_t rsatype)
 {
     pufs_ecp_field_t rf;
     uint32_t rl;
@@ -219,7 +219,7 @@ static pufs_status_t pufs_rsa_get_field_elen(pufs_ecp_field_t* field,
  * @return          An integral value which is greater than, equal to, or less
  *                   then 0 representing a > b, a = b, or a < b.
  */
-static int16_t pufs_bn_cmp(const uint8_t* a, const uint8_t* b, uint32_t len)
+static int16_t pufs_bn_cmp(const uint8_t *a, const uint8_t *b, uint32_t len)
 {
     for (uint32_t i = 0; i < len; i++) {
         if (a[i] == b[i])
@@ -238,11 +238,9 @@ static int16_t pufs_bn_cmp(const uint8_t* a, const uint8_t* b, uint32_t len)
  * @param[in]  puk      RSA public key.
  * @return              SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t pufs_rsa_verify_calc(uint8_t* msg,
-    const uint8_t* sig,
-    pufs_rsa_type_t rsatype,
-    const uint8_t* n,
-    uint32_t puk)
+static pufs_status_t pufs_rsa_verify_calc(uint8_t *msg, const uint8_t *sig,
+                                          pufs_rsa_type_t rsatype,
+                                          const uint8_t *n, uint32_t puk)
 {
     uint32_t elen = 0, val32 = 0;
     pufs_ecp_field_t field;
@@ -265,11 +263,11 @@ static pufs_status_t pufs_rsa_verify_calc(uint8_t* msg,
     write_ecp_operand(0, n, elen);
     write_ecp_operand(2, sig, elen);
 
-    pufs_rsa_mprog_st* prog = &(rsa_mprog[ecp_version][rsatype]);
-    pufs_rsa_mprog_cmac_st* cmac = prog->cmac[mp_version];
+    pufs_rsa_mprog_st *prog = &(rsa_mprog[ecp_version][rsatype]);
+    pufs_rsa_mprog_cmac_st *cmac = prog->cmac[mp_version];
 
-    memcpy4b((void*)ecp_regs->mac, cmac->puk, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, prog->func->puk, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, cmac->puk, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, prog->func->puk, ECP_MPROG_SIZE);
 
     val32 = pufs_ecc_start();
 
@@ -293,10 +291,8 @@ static pufs_status_t pufs_rsa_verify_calc(uint8_t* msg,
  * @param[in]  len  n, a, b length in bytes.
  * @return              SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t pufs_bn_sub(uint8_t* b,
-    const uint8_t* n,
-    const uint8_t* a,
-    uint32_t len)
+static pufs_status_t pufs_bn_sub(uint8_t *b, const uint8_t *n, const uint8_t *a,
+                                 uint32_t len)
 {
     if (pufs_bn_cmp(n, a, len) < 0)
         return E_INVALID;
@@ -328,11 +324,9 @@ static pufs_status_t pufs_bn_sub(uint8_t* b,
  * @param[in]  seedlen  Seed length in bytes.
  * @return              SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t pufs_rsa_pss_mgf(uint8_t* mask,
-    uint32_t masklen,
-    pufs_hash_t hash,
-    const uint8_t* seed,
-    uint32_t seedlen)
+static pufs_status_t pufs_rsa_pss_mgf(uint8_t *mask, uint32_t masklen,
+                                      pufs_hash_t hash, const uint8_t *seed,
+                                      uint32_t seedlen)
 {
     union {
         uint32_t beint;
@@ -342,14 +336,17 @@ static pufs_status_t pufs_rsa_pss_mgf(uint8_t* mask,
     pufs_dgst_st md;
     pufs_status_t check;
 
-    pufs_hash_ctx* hash_ctx = pufs_hash_ctx_new();
+    pufs_hash_ctx *hash_ctx = pufs_hash_ctx_new();
     if (hash_ctx == NULL)
         return E_UNAVAIL;
 
     for (uint32_t ctr = 0; curlen < masklen; ctr++) {
         ctr_rep.beint = be2le(ctr);
 
-        if (((check = pufs_hash_init(hash_ctx, hash)) != SUCCESS) || ((check = pufs_hash_update(hash_ctx, seed, seedlen)) != SUCCESS) || ((check = pufs_hash_update(hash_ctx, ctr_rep.str, 4)) != SUCCESS) || ((check = pufs_hash_final(hash_ctx, &md)) != SUCCESS))
+        if (((check = pufs_hash_init(hash_ctx, hash)) != SUCCESS) ||
+            ((check = pufs_hash_update(hash_ctx, seed, seedlen)) != SUCCESS) ||
+            ((check = pufs_hash_update(hash_ctx, ctr_rep.str, 4)) != SUCCESS) ||
+            ((check = pufs_hash_final(hash_ctx, &md)) != SUCCESS))
             return check;
 
         uint32_t picklen = masklen - curlen;
@@ -363,7 +360,8 @@ static pufs_status_t pufs_rsa_pss_mgf(uint8_t* mask,
     return SUCCESS;
 }
 
-static pufs_status_t pufs_ecp_set_curve_params_byname(pufs_ec_name_t name, uint32_t ecp_ver)
+static pufs_status_t pufs_ecp_set_curve_params_byname(pufs_ec_name_t name,
+                                                      uint32_t ecp_ver)
 {
     uint32_t val32, elen;
 
@@ -378,11 +376,13 @@ static pufs_status_t pufs_ecp_set_curve_params_byname(pufs_ec_name_t name, uint3
     switch (ecp_ver) {
     case 0xecf31301:
     case 0xecf31381:
-        val32 = ecc_param[name].h << 12 | ecc_param[name].pf << 11 | ecc_param[name].ftype << 8;
+        val32 = ecc_param[name].h << 12 | ecc_param[name].pf << 11 |
+                ecc_param[name].ftype << 8;
         break;
     case 0xecf39303:
     case 0xecf09303:
-        val32 = ecc_param[name].h << 16 | ecc_param[name].pf << 15 | ecc_param[name].ftype << 8;
+        val32 = ecc_param[name].h << 16 | ecc_param[name].pf << 15 |
+                ecc_param[name].ftype << 8;
         break;
     default:
         return E_UNSUPPORT;
@@ -403,7 +403,9 @@ pufs_status_t pufs_ecp_set_sm2_curve(void)
     return pufs_ecp_set_curve_params_byname(SM2, ecp_regs->version);
 }
 
-pufs_status_t pufs_ecp_sm2_enc_oss(pufs_ec_point_st* puk, pufs_ec_point_st* x1y1, pufs_ec_point_st* x2y2)
+pufs_status_t pufs_ecp_sm2_enc_oss(pufs_ec_point_st *puk,
+                                   pufs_ec_point_st *x1y1,
+                                   pufs_ec_point_st *x2y2)
 {
     uint32_t val32;
     uint32_t elen = ecc_param[SM2].len;
@@ -411,14 +413,15 @@ pufs_status_t pufs_ecp_sm2_enc_oss(pufs_ec_point_st* puk, pufs_ec_point_st* x1y1
     write_ecp_operand(7, puk->x, elen);
     write_ecp_operand(8, puk->y, elen);
 
-    val32 = (get_key_slot_idx(SHARESEC, SHARESEC_0) << 1) << ECP_ECP_KEYSEL_DST_BITS;
+    val32 = (get_key_slot_idx(SHARESEC, SHARESEC_0) << 1)
+            << ECP_ECP_KEYSEL_DST_BITS;
     ecp_regs->keysel = val32;
 
-    pufs_sm2_mprog_st* prog = &(sm2_mprog[ecp_version]);
-    pufs_sm2_mprog_cmac_st* cmac = prog->cmac[mp_version];
+    pufs_sm2_mprog_st *prog = &(sm2_mprog[ecp_version]);
+    pufs_sm2_mprog_cmac_st *cmac = prog->cmac[mp_version];
 
-    memcpy4b((void*)ecp_regs->mac, cmac->enc_oss, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, prog->func->enc_oss, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, cmac->enc_oss, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, prog->func->enc_oss, ECP_MPROG_SIZE);
 
     val32 = pufs_ecc_start();
 
@@ -438,7 +441,9 @@ pufs_status_t pufs_ecp_sm2_enc_oss(pufs_ec_point_st* puk, pufs_ec_point_st* x1y1
     return SUCCESS;
 }
 
-pufs_status_t pufs_ecp_sm2_dec_oss(pufs_ka_slot_t prkslot, pufs_ec_point_st* x1y1, pufs_ec_point_st* x2y2)
+pufs_status_t pufs_ecp_sm2_dec_oss(pufs_ka_slot_t prkslot,
+                                   pufs_ec_point_st *x1y1,
+                                   pufs_ec_point_st *x2y2)
 {
     uint32_t val32;
     uint32_t elen = ecc_param[SM2].len;
@@ -446,15 +451,16 @@ pufs_status_t pufs_ecp_sm2_dec_oss(pufs_ka_slot_t prkslot, pufs_ec_point_st* x1y
     write_ecp_operand(7, x1y1->x, elen);
     write_ecp_operand(8, x1y1->y, elen);
 
-    val32 = (get_key_slot_idx(SHARESEC, SHARESEC_0) << 1) << ECP_ECP_KEYSEL_DST_BITS;
+    val32 = (get_key_slot_idx(SHARESEC, SHARESEC_0) << 1)
+            << ECP_ECP_KEYSEL_DST_BITS;
     val32 |= (get_key_slot_idx(PRKEY, prkslot) << 1) << 0;
     ecp_regs->keysel = val32;
 
-    pufs_sm2_mprog_st* prog = &(sm2_mprog[ecp_version]);
-    pufs_sm2_mprog_cmac_st* cmac = prog->cmac[mp_version];
+    pufs_sm2_mprog_st *prog = &(sm2_mprog[ecp_version]);
+    pufs_sm2_mprog_cmac_st *cmac = prog->cmac[mp_version];
 
-    memcpy4b((void*)ecp_regs->mac, cmac->dec_oss, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, prog->func->dec_oss, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, cmac->dec_oss, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, prog->func->dec_oss, ECP_MPROG_SIZE);
 
     val32 = pufs_ecc_start();
 
@@ -472,10 +478,9 @@ pufs_status_t pufs_ecp_sm2_dec_oss(pufs_ka_slot_t prkslot, pufs_ec_point_st* x1y
     return SUCCESS;
 }
 
-pufs_status_t pufs_ecp_sm2_sign_dgst(pufs_ecdsa_sig_st* sig,
-    pufs_dgst_st* md,
-    pufs_key_type_t prktype,
-    pufs_ka_slot_t prkslot)
+pufs_status_t pufs_ecp_sm2_sign_dgst(pufs_ecdsa_sig_st *sig, pufs_dgst_st *md,
+                                     pufs_key_type_t prktype,
+                                     pufs_ka_slot_t prkslot)
 {
     pufs_status_t check;
     uint32_t val32;
@@ -486,7 +491,8 @@ pufs_status_t pufs_ecp_sm2_sign_dgst(pufs_ecdsa_sig_st* sig,
     if ((prktype != PRKEY) && (prktype != OTPKEY))
         return E_INVALID;
 
-    if ((check = keyslot_check(true, prktype, prkslot, ecc_param[ecdp_set.name].fbits)) != SUCCESS)
+    if ((check = keyslot_check(true, prktype, prkslot,
+                               ecc_param[ecdp_set.name].fbits)) != SUCCESS)
         return check;
 
     if (ecp_regs->status & ECP_STATUS_BUSY_MASK)
@@ -499,15 +505,15 @@ pufs_status_t pufs_ecp_sm2_sign_dgst(pufs_ecdsa_sig_st* sig,
     {
         val32 = 0x1 << 0;
         ecp_regs->keysel = val32;
-        val32 = get_key_slot_idx(prktype, prkslot) << 4;
+        val32 = (get_key_slot_idx(prktype, prkslot)<<5) + 0x3400;
         ecp_regs->otpkba = val32;
     }
 
-    pufs_sm2_mprog_st* prog = &(sm2_mprog[ecp_version]);
-    pufs_sm2_mprog_cmac_st* cmac = prog->cmac[mp_version];
+    pufs_sm2_mprog_st *prog = &(sm2_mprog[ecp_version]);
+    pufs_sm2_mprog_cmac_st *cmac = prog->cmac[mp_version];
 
-    memcpy4b((void*)ecp_regs->mac, cmac->sign, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, prog->func->sign, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, cmac->sign, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, prog->func->sign, ECP_MPROG_SIZE);
 
     write_ecp_operand(6, md->dgst, md->dlen);
 
@@ -526,9 +532,8 @@ pufs_status_t pufs_ecp_sm2_sign_dgst(pufs_ecdsa_sig_st* sig,
     return SUCCESS;
 }
 
-pufs_status_t pufs_ecp_sm2_verify_dgst(pufs_ecdsa_sig_st* sig,
-    pufs_dgst_st* md,
-    pufs_ec_point_st* puk)
+pufs_status_t pufs_ecp_sm2_verify_dgst(pufs_ecdsa_sig_st *sig, pufs_dgst_st *md,
+                                       pufs_ec_point_st *puk)
 {
     uint32_t val32, elen;
 
@@ -542,11 +547,11 @@ pufs_status_t pufs_ecp_sm2_verify_dgst(pufs_ecdsa_sig_st* sig,
     if (ecp_regs->status & ECP_STATUS_BUSY_MASK)
         return E_BUSY;
 
-    pufs_sm2_mprog_st* prog = &(sm2_mprog[ecp_version]);
-    pufs_sm2_mprog_cmac_st* cmac = prog->cmac[mp_version];
+    pufs_sm2_mprog_st *prog = &(sm2_mprog[ecp_version]);
+    pufs_sm2_mprog_cmac_st *cmac = prog->cmac[mp_version];
 
-    memcpy4b((void*)ecp_regs->mac, cmac->verify, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, prog->func->verify, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, cmac->verify, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, prog->func->verify, ECP_MPROG_SIZE);
 
     write_ecp_operand(6, md->dgst, md->dlen);
     write_ecp_operand(7, puk->x, elen);
@@ -565,12 +570,11 @@ pufs_status_t pufs_ecp_sm2_verify_dgst(pufs_ecdsa_sig_st* sig,
     return SUCCESS;
 }
 
-pufs_status_t pufs_ecp_sm2_kekdf(pufs_ec_point_st* key,
-    pufs_ec_point_st* tpukl,
-    pufs_ec_point_st* tpukr,
-    pufs_ec_point_st* pukr,
-    pufs_ka_slot_t tprkslotl,
-    pufs_ka_slot_t prkslotl)
+pufs_status_t pufs_ecp_sm2_kekdf(pufs_ec_point_st *key, pufs_ec_point_st *tpukl,
+                                 pufs_ec_point_st *tpukr,
+                                 pufs_ec_point_st *pukr,
+                                 pufs_ka_slot_t tprkslotl,
+                                 pufs_ka_slot_t prkslotl)
 {
     uint8_t buf[32];
     uint32_t val32, elen;
@@ -585,18 +589,22 @@ pufs_status_t pufs_ecp_sm2_kekdf(pufs_ec_point_st* key,
     if (ecp_regs->status & ECP_STATUS_BUSY_MASK)
         return E_BUSY;
 
-    pufs_sm2_mprog_st* prog = &(sm2_mprog[ecp_version]);
-    pufs_sm2_mprog_cmac_st* cmac = prog->cmac[mp_version];
+    pufs_sm2_mprog_st *prog = &(sm2_mprog[ecp_version]);
+    pufs_sm2_mprog_cmac_st *cmac = prog->cmac[mp_version];
 
-    memcpy4b((void*)ecp_regs->mac, cmac->kekdf, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, prog->func->kekdf, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, cmac->kekdf, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, prog->func->kekdf, ECP_MPROG_SIZE);
 
-    val32 = (get_key_slot_idx(SHARESEC, SHARESEC_0) << 1) << ECP_ECP_KEYSEL_DST_BITS;
-    val32 |= (get_key_slot_idx(PRKEY, prkslotl) << 1) << ECP_ECP_KEYSEL_SRC_1_BITS;
-    val32 |= (get_key_slot_idx(PRKEY, tprkslotl) << 1) << ECP_ECP_KEYSEL_SRC_2_BITS;
+    val32 = (get_key_slot_idx(SHARESEC, SHARESEC_0) << 1)
+            << ECP_ECP_KEYSEL_DST_BITS;
+    val32 |= (get_key_slot_idx(PRKEY, prkslotl) << 1)
+             << ECP_ECP_KEYSEL_SRC_1_BITS;
+    val32 |= (get_key_slot_idx(PRKEY, tprkslotl) << 1)
+             << ECP_ECP_KEYSEL_SRC_2_BITS;
     ecp_regs->keysel = val32;
 
-    // the format of T value is T[255] = 1, T[254:128] = X1[126:0], T[127] = 1, T[126:0] = X2[126:0]
+    // the format of T value is T[255] = 1, T[254:128] = X1[126:0], T[127] = 1,
+    // T[126:0] = X2[126:0]
     memset(buf, 0x0, 32);
     memcpy(buf, tpukr->x + 16, 16);
     buf[0] |= (1 << 7);
@@ -629,28 +637,28 @@ pufs_status_t pufs_ecp_sm2_kekdf(pufs_ec_point_st* key,
  ****************************************************************************/
 void pufs_pkc_module_init(uintptr_t pkc_offset)
 {
-    ecp_regs = (struct pufs_ecp_regs*)(pufs_context.base_addr + pkc_offset);
+    ecp_regs = (struct pufs_ecp_regs *)(pufs_context.base_addr + pkc_offset);
     // TODO: version check
     // there are two versions of PKC module: one is DPA, the other is w/o DPA.
     // so we may need to define the version dynamically.
     ecp_version = get_ecp_version(ecp_regs->version);
 
     if (ecp_version == ECP_UNSUPPORTED)
-        err(1, "current ECP version 0x%x is not supported", (unsigned int)ecp_regs->version);
+        err(1, "current ECP version 0x%x is not supported",
+            (unsigned int)ecp_regs->version);
 
     mp_version = get_mp_version(ecp_regs->mp_version);
 
     if (mp_version == MP_UNSUPPORTED)
-        err(1, "current ECP_MP version 0x%x is not supported", (unsigned int)ecp_regs->mp_version);
+        err(1, "current ECP_MP version 0x%x is not supported",
+            (unsigned int)ecp_regs->mp_version);
 }
 /**
  * pufs_rsa_verify()
  */
-pufs_status_t pufs_rsa_verify(const uint8_t* sig,
-    pufs_rsa_type_t rsatype,
-    const uint8_t* n,
-    uint32_t puk,
-    const uint8_t* msg)
+pufs_status_t pufs_rsa_verify(const uint8_t *sig, pufs_rsa_type_t rsatype,
+                              const uint8_t *n, uint32_t puk,
+                              const uint8_t *msg)
 {
     pufs_status_t check;
     uint8_t em[BUFFER_SIZE];
@@ -666,13 +674,9 @@ pufs_status_t pufs_rsa_verify(const uint8_t* sig,
 /**
  * _pufs_rsa_sign()
  */
-pufs_status_t _pufs_rsa_sign(uint8_t* sig,
-    pufs_rsa_type_t rsatype,
-    const uint8_t* n,
-    uint32_t puk,
-    const uint8_t* prk,
-    const uint8_t* msg,
-    const uint8_t* phi)
+pufs_status_t _pufs_rsa_sign(uint8_t *sig, pufs_rsa_type_t rsatype,
+                             const uint8_t *n, uint32_t puk, const uint8_t *prk,
+                             const uint8_t *msg, const uint8_t *phi)
 {
     uint32_t elen = 0, val32 = 0;
     pufs_ecp_field_t field;
@@ -702,8 +706,8 @@ pufs_status_t _pufs_rsa_sign(uint8_t* sig,
     write_ecp_operand(2, msg, elen);
     write_ecp_operand(3, prk, elen);
 
-    pufs_rsa_mprog_st* prog = &(rsa_mprog[ecp_version][rsatype]);
-    pufs_rsa_mprog_cmac_st* cmac = prog->cmac[mp_version];
+    pufs_rsa_mprog_st *prog = &(rsa_mprog[ecp_version][rsatype]);
+    pufs_rsa_mprog_cmac_st *cmac = prog->cmac[mp_version];
 
     // memcpy((void *)ecp_regs->mac, cmac->prk, ECP_MPMAC_SIZE);
     //  for(int j=0; j<ECP_MPMAC_SIZE/4; j++)
@@ -711,8 +715,8 @@ pufs_status_t _pufs_rsa_sign(uint8_t* sig,
     //      ecp_regs->mac[j] = *((uint32_t *)cmac->prk + j);
     //  }
     //  memcpy((void *)ecp_regs->program, prog->func->prk, ECP_MPROG_SIZE);
-    memcpy4b((void*)ecp_regs->mac, cmac->prk, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, prog->func->prk, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, cmac->prk, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, prog->func->prk, ECP_MPROG_SIZE);
 
     val32 = pufs_ecc_start();
 
@@ -729,12 +733,9 @@ pufs_status_t _pufs_rsa_sign(uint8_t* sig,
 /**
  * pufs_rsa_x931_verify()
  */
-pufs_status_t pufs_rsa_x931_verify(const uint8_t* sig,
-    pufs_rsa_type_t rsatype,
-    const uint8_t* n,
-    uint32_t puk,
-    const uint8_t* msg,
-    uint32_t msglen)
+pufs_status_t pufs_rsa_x931_verify(const uint8_t *sig, pufs_rsa_type_t rsatype,
+                                   const uint8_t *n, uint32_t puk,
+                                   const uint8_t *msg, uint32_t msglen)
 {
     pufs_status_t check;
     uint8_t em[BUFFER_SIZE];
@@ -747,7 +748,8 @@ pufs_status_t pufs_rsa_x931_verify(const uint8_t* sig,
     if ((check = pufs_rsa_verify_calc(em, sig, rsatype, n, puk)) != SUCCESS)
         return check;
 
-    if (((em[elen - 1] & 0x0f) != 0x0c) && ((check = pufs_bn_sub(em, n, em, elen)) != SUCCESS))
+    if (((em[elen - 1] & 0x0f) != 0x0c) &&
+        ((check = pufs_bn_sub(em, n, em, elen)) != SUCCESS))
         return check;
 
     if (em[elen - 1] != 0xcc)
@@ -795,15 +797,11 @@ pufs_status_t pufs_rsa_x931_verify(const uint8_t* sig,
 /**
  * _pufs_rsa_x931_sign()
  */
-pufs_status_t _pufs_rsa_x931_sign(uint8_t* sig,
-    pufs_rsa_type_t rsatype,
-    const uint8_t* n,
-    uint32_t puk,
-    const uint8_t* prk,
-    pufs_hash_t hash,
-    const uint8_t* msg,
-    uint32_t msglen,
-    const uint8_t* phi)
+pufs_status_t _pufs_rsa_x931_sign(uint8_t *sig, pufs_rsa_type_t rsatype,
+                                  const uint8_t *n, uint32_t puk,
+                                  const uint8_t *prk, pufs_hash_t hash,
+                                  const uint8_t *msg, uint32_t msglen,
+                                  const uint8_t *phi)
 {
     pufs_status_t check;
     uint8_t em[BUFFER_SIZE];
@@ -844,9 +842,7 @@ pufs_status_t _pufs_rsa_x931_sign(uint8_t* sig,
     }
     em[elen - 1] = 0xcc;
 
-    if ((check = pufs_rsa_sign(sig, rsatype, n,
-             puk, prk, em, phi))
-        != SUCCESS)
+    if ((check = pufs_rsa_sign(sig, rsatype, n, puk, prk, em, phi)) != SUCCESS)
         return check;
 
     if ((check = pufs_bn_sub(em, n, sig, elen)) != SUCCESS)
@@ -859,20 +855,18 @@ pufs_status_t _pufs_rsa_x931_sign(uint8_t* sig,
 /**
  * pufs_rsa_p1v15_verify()
  */
-pufs_status_t pufs_rsa_p1v15_verify(const uint8_t* sig,
-    pufs_rsa_type_t rsatype,
-    const uint8_t* n,
-    uint32_t puk,
-    const uint8_t* msg,
-    uint32_t msglen)
+pufs_status_t pufs_rsa_p1v15_verify(const uint8_t *sig, pufs_rsa_type_t rsatype,
+                                    const uint8_t *n, uint32_t puk,
+                                    const uint8_t *msg, uint32_t msglen)
 {
     pufs_status_t check;
     uint8_t em[BUFFER_SIZE];
     uint32_t elen, i;
     pufs_hash_t hash;
     pufs_dgst_st md;
-    uint8_t pret[19] = { 0x30, 0, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48,
-        0x01, 0x65, 0x03, 0x04, 0x02, 0, 0x05, 0x00, 0x04, 0 };
+    uint8_t pret[19] = {0x30, 0,    0x30, 0x0d, 0x06, 0x09, 0x60,
+                        0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
+                        0,    0x05, 0x00, 0x04, 0};
 
     if ((check = pufs_rsa_get_field_elen(NULL, &elen, rsatype)) != SUCCESS)
         return check;
@@ -940,22 +934,19 @@ pufs_status_t pufs_rsa_p1v15_verify(const uint8_t* sig,
 /**
  * _pufs_rsa_p1v15_sign()
  */
-pufs_status_t _pufs_rsa_p1v15_sign(uint8_t* sig,
-    pufs_rsa_type_t rsatype,
-    const uint8_t* n,
-    uint32_t puk,
-    const uint8_t* prk,
-    pufs_hash_t hash,
-    const uint8_t* msg,
-    uint32_t msglen,
-    const uint8_t* phi)
+pufs_status_t _pufs_rsa_p1v15_sign(uint8_t *sig, pufs_rsa_type_t rsatype,
+                                   const uint8_t *n, uint32_t puk,
+                                   const uint8_t *prk, pufs_hash_t hash,
+                                   const uint8_t *msg, uint32_t msglen,
+                                   const uint8_t *phi)
 {
     pufs_status_t check;
     uint8_t em[BUFFER_SIZE];
     uint32_t elen;
     pufs_dgst_st md;
-    uint8_t pret[19] = { 0x30, 0, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48,
-        0x01, 0x65, 0x03, 0x04, 0x02, 0, 0x05, 0x00, 0x04, 0 };
+    uint8_t pret[19] = {0x30, 0,    0x30, 0x0d, 0x06, 0x09, 0x60,
+                        0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
+                        0,    0x05, 0x00, 0x04, 0};
 
     if ((check = pufs_rsa_get_field_elen(NULL, &elen, rsatype)) != SUCCESS)
         return check;
@@ -1010,13 +1001,10 @@ pufs_status_t _pufs_rsa_p1v15_sign(uint8_t* sig,
 /**
  * pufs_rsa_pss_verify()
  */
-pufs_status_t pufs_rsa_pss_verify(const uint8_t* sig,
-    pufs_rsa_type_t rsatype,
-    const uint8_t* n,
-    uint32_t puk,
-    pufs_hash_t hash,
-    const uint8_t* msg,
-    uint32_t msglen)
+pufs_status_t pufs_rsa_pss_verify(const uint8_t *sig, pufs_rsa_type_t rsatype,
+                                  const uint8_t *n, uint32_t puk,
+                                  pufs_hash_t hash, const uint8_t *msg,
+                                  uint32_t msglen)
 {
     pufs_status_t check;
     uint8_t em[BUFFER_SIZE], mask[BUFFER_SIZE];
@@ -1036,8 +1024,7 @@ pufs_status_t pufs_rsa_pss_verify(const uint8_t* sig,
     if ((check = pufs_hash(&md, NULL, 0, hash)) != SUCCESS)
         return check;
     if ((check = pufs_rsa_pss_mgf(mask, elen - md.dlen - 1, hash,
-             em + elen - md.dlen - 1, md.dlen))
-        != SUCCESS)
+                                  em + elen - md.dlen - 1, md.dlen)) != SUCCESS)
         return check;
 
     for (i = 0; i < elen - md.dlen - 1; i++)
@@ -1049,7 +1036,7 @@ pufs_status_t pufs_rsa_pss_verify(const uint8_t* sig,
             break;
     if (mask[i] != 0x01)
         return E_VERFAIL;
-    uint8_t* salt = mask + i + 1;
+    uint8_t *salt = mask + i + 1;
     uint32_t saltlen = elen - md.dlen - i - 2;
     memmove(mask + md.dlen, salt, saltlen);
 
@@ -1057,10 +1044,14 @@ pufs_status_t pufs_rsa_pss_verify(const uint8_t* sig,
         return check;
     memcpy(mask, md.dgst, md.dlen);
 
-    pufs_hash_ctx* hash_ctx = pufs_hash_ctx_new();
+    pufs_hash_ctx *hash_ctx = pufs_hash_ctx_new();
     if (hash_ctx == NULL)
         return E_UNAVAIL;
-    if (((check = pufs_hash_init(hash_ctx, hash)) != SUCCESS) || ((check = pufs_hash_update(hash_ctx, rsa_pss_pad1, 8)) != SUCCESS) || ((check = pufs_hash_update(hash_ctx, mask, md.dlen + saltlen)) != SUCCESS) || ((check = pufs_hash_final(hash_ctx, &md)) != SUCCESS))
+    if (((check = pufs_hash_init(hash_ctx, hash)) != SUCCESS) ||
+        ((check = pufs_hash_update(hash_ctx, rsa_pss_pad1, 8)) != SUCCESS) ||
+        ((check = pufs_hash_update(hash_ctx, mask, md.dlen + saltlen)) !=
+         SUCCESS) ||
+        ((check = pufs_hash_final(hash_ctx, &md)) != SUCCESS))
         return check;
     pufs_hash_ctx_free(hash_ctx);
 
@@ -1072,17 +1063,12 @@ pufs_status_t pufs_rsa_pss_verify(const uint8_t* sig,
 /**
  * _pufs_rsa_pss_sign()
  */
-pufs_status_t _pufs_rsa_pss_sign(uint8_t* sig,
-    pufs_rsa_type_t rsatype,
-    const uint8_t* n,
-    uint32_t puk,
-    const uint8_t* prk,
-    pufs_hash_t hash,
-    const uint8_t* msg,
-    uint32_t msglen,
-    const uint8_t* salt,
-    uint32_t saltlen,
-    const uint8_t* phi)
+pufs_status_t _pufs_rsa_pss_sign(uint8_t *sig, pufs_rsa_type_t rsatype,
+                                 const uint8_t *n, uint32_t puk,
+                                 const uint8_t *prk, pufs_hash_t hash,
+                                 const uint8_t *msg, uint32_t msglen,
+                                 const uint8_t *salt, uint32_t saltlen,
+                                 const uint8_t *phi)
 {
     pufs_status_t check;
     uint8_t em[BUFFER_SIZE], mask[BUFFER_SIZE];
@@ -1098,16 +1084,19 @@ pufs_status_t _pufs_rsa_pss_sign(uint8_t* sig,
 
     memcpy(mask, md.dgst, md.dlen);
     memcpy(mask + md.dlen, salt, saltlen);
-    pufs_hash_ctx* hash_ctx = pufs_hash_ctx_new();
+    pufs_hash_ctx *hash_ctx = pufs_hash_ctx_new();
     if (hash_ctx == NULL)
         return E_UNAVAIL;
-    if (((check = pufs_hash_init(hash_ctx, hash)) != SUCCESS) || ((check = pufs_hash_update(hash_ctx, rsa_pss_pad1, 8)) != SUCCESS) || ((check = pufs_hash_update(hash_ctx, mask, md.dlen + saltlen)) != SUCCESS) || ((check = pufs_hash_final(hash_ctx, &md)) != SUCCESS))
+    if (((check = pufs_hash_init(hash_ctx, hash)) != SUCCESS) ||
+        ((check = pufs_hash_update(hash_ctx, rsa_pss_pad1, 8)) != SUCCESS) ||
+        ((check = pufs_hash_update(hash_ctx, mask, md.dlen + saltlen)) !=
+         SUCCESS) ||
+        ((check = pufs_hash_final(hash_ctx, &md)) != SUCCESS))
         return check;
     pufs_hash_ctx_free(hash_ctx);
 
-    if ((check = pufs_rsa_pss_mgf(mask, elen - md.dlen - 1, hash,
-             md.dgst, md.dlen))
-        != SUCCESS)
+    if ((check = pufs_rsa_pss_mgf(mask, elen - md.dlen - 1, hash, md.dgst,
+                                  md.dlen)) != SUCCESS)
         return check;
 
     memset(em, 0, elen - saltlen - md.dlen - 2);
@@ -1141,14 +1130,16 @@ pufs_status_t pufs_ecp_set_curve_byname(pufs_ec_name_t name)
     ecp_ver = ecp_regs->version;
     mp_ver = ecp_regs->mp_version;
 
-    pufs_ecp_mprog_curve_st* mprog = NULL;
-    pufs_ecp_mprog_cmac_st* mpmac = NULL;
+    pufs_ecp_mprog_curve_st *mprog = NULL;
+    pufs_ecp_mprog_cmac_st *mpmac = NULL;
     for (int i = 0; ecp_mprog[i] != NULL; i++) { // search the ECP version
         if (ecp_mprog[i]->ecp_version == ecp_ver) {
-            for (int j = 0; ecp_mprog[i]->mprog[j] != NULL; j++) { // search the curve name
+            for (int j = 0; ecp_mprog[i]->mprog[j] != NULL;
+                 j++) { // search the curve name
                 if (ecp_mprog[i]->mprog[j]->name == name) {
                     mprog = ecp_mprog[i]->mprog[j];
-                    for (int k = 0; mprog->mprog_sum[k] != NULL; k++) { // search the MP version
+                    for (int k = 0; mprog->mprog_sum[k] != NULL;
+                         k++) { // search the MP version
                         if (mprog->mprog_sum[k]->mp_version == mp_ver) {
                             mpmac = mprog->mprog_sum[k];
                             break;
@@ -1175,9 +1166,10 @@ pufs_status_t pufs_ecp_set_curve_byname(pufs_ec_name_t name)
  * pufs_ecp_gen_sprk()
  */
 pufs_status_t pufs_ecp_gen_sprk(pufs_ka_slot_t slot, pufs_key_type_t keytype,
-    size_t keyaddr, uint32_t keybits,
-    const uint8_t* salt, uint32_t saltlen,
-    const uint8_t* info, uint32_t infolen, pufs_hash_t hash)
+                                size_t keyaddr, uint32_t keybits,
+                                const uint8_t *salt, uint32_t saltlen,
+                                const uint8_t *info, uint32_t infolen,
+                                pufs_hash_t hash)
 {
     void *mac, *program;
     pufs_status_t check;
@@ -1191,32 +1183,32 @@ pufs_status_t pufs_ecp_gen_sprk(pufs_ka_slot_t slot, pufs_key_type_t keytype,
     /// Prepare: generate keying material for static prk generation
     uint32_t randlen = (((ecc_param[ecdp_set.name].len + 3) / 4) + 2) * 4;
     if ((check = pufs_kdf(SHARESEC, SHARESEC_0, B2b(randlen), PRF_HMAC, hash,
-             false, NULL, 0, 1, keytype, keyaddr, keybits, salt,
-             saltlen, info, infolen))
-        != SUCCESS)
+                          false, NULL, 0, 1, keytype, keyaddr, keybits, salt,
+                          saltlen, info, infolen)) != SUCCESS)
         return check;
 
     if (ecp_regs->status & ECP_STATUS_BUSY_MASK)
         return E_BUSY;
 
     if (ecdp_set.name == SM2) {
-        pufs_sm2_mprog_st* prog = &(sm2_mprog[ecp_version]);
-        pufs_sm2_mprog_cmac_st* cmac = prog->cmac[mp_version];
+        pufs_sm2_mprog_st *prog = &(sm2_mprog[ecp_version]);
+        pufs_sm2_mprog_cmac_st *cmac = prog->cmac[mp_version];
 
-        mac = (void*)cmac->prks_gen;
-        program = (void*)prog->func->prks_gen;
+        mac = (void *)cmac->prks_gen;
+        program = (void *)prog->func->prks_gen;
     } else {
-        if ((ecdp_set.mpmac->prks_gen == NULL) || (ecdp_set.mprog->prks_gen == NULL))
+        if ((ecdp_set.mpmac->prks_gen == NULL) ||
+            (ecdp_set.mprog->prks_gen == NULL))
             return E_UNSUPPORT;
 
-        mac = (void*)ecdp_set.mpmac->prks_gen;
-        program = (void*)ecdp_set.mprog->prks_gen;
+        mac = (void *)ecdp_set.mpmac->prks_gen;
+        program = (void *)ecdp_set.mprog->prks_gen;
     }
 
     // memcpy((void *)ecp_regs->mac, mac, ECP_MPMAC_SIZE);
     // memcpy((void *)ecp_regs->program, program, ECP_MPROG_SIZE);
-    memcpy4b((void*)ecp_regs->mac, mac, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, program, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, mac, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, program, ECP_MPROG_SIZE);
 
     uint32_t val32;
     val32 = (get_key_slot_idx(SHARESEC, SHARESEC_0) << 1) << 0;
@@ -1243,11 +1235,13 @@ pufs_status_t pufs_ecp_gen_eprk(pufs_ka_slot_t slot)
     if (ecp_regs->status & ECP_STATUS_BUSY_MASK)
         return E_BUSY;
 
-    if ((ecdp_set.mpmac->prke_gen == NULL) || (ecdp_set.mprog->prke_gen == NULL))
+    if ((ecdp_set.mpmac->prke_gen == NULL) ||
+        (ecdp_set.mprog->prke_gen == NULL))
         return E_UNSUPPORT;
 
-    memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->prke_gen, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->prke_gen, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->prke_gen, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->prke_gen,
+             ECP_MPROG_SIZE);
 
     uint32_t val32;
     val32 = (get_key_slot_idx(PRKEY, slot) << 1) << 16;
@@ -1260,8 +1254,8 @@ pufs_status_t pufs_ecp_gen_eprk(pufs_ka_slot_t slot)
 /**
  * pufs_ecp_gen_puk()
  */
-pufs_status_t pufs_ecp_gen_puk(pufs_ec_point_st* puk, pufs_key_type_t prktype,
-    uint32_t prkslot)
+pufs_status_t pufs_ecp_gen_puk(pufs_ec_point_st *puk, pufs_key_type_t prktype,
+                               uint32_t prkslot)
 {
     pufs_status_t check;
     uint32_t val32;
@@ -1272,28 +1266,30 @@ pufs_status_t pufs_ecp_gen_puk(pufs_ec_point_st* puk, pufs_key_type_t prktype,
     // check KA private key slot
     if ((prktype != PRKEY) && (prktype != OTPKEY))
         return E_INVALID;
-    if ((check = keyslot_check(true, prktype, prkslot, ecc_param[ecdp_set.name].fbits)) != SUCCESS)
+    if ((check = keyslot_check(true, prktype, prkslot,
+                               ecc_param[ecdp_set.name].fbits)) != SUCCESS)
         return check;
 
     if (ecp_regs->status & ECP_STATUS_BUSY_MASK)
         return E_BUSY;
 
     if (ecdp_set.name == SM2) {
-        pufs_sm2_mprog_st* prog = &(sm2_mprog[ecp_version]);
-        pufs_sm2_mprog_cmac_st* cmac = prog->cmac[mp_version];
+        pufs_sm2_mprog_st *prog = &(sm2_mprog[ecp_version]);
+        pufs_sm2_mprog_cmac_st *cmac = prog->cmac[mp_version];
 
-        mac = (void*)cmac->puk_gen;
-        program = (void*)prog->func->puk_gen;
+        mac = (void *)cmac->puk_gen;
+        program = (void *)prog->func->puk_gen;
     } else {
-        if ((ecdp_set.mpmac->puk_gen == NULL) || (ecdp_set.mprog->puk_gen == NULL))
+        if ((ecdp_set.mpmac->puk_gen == NULL) ||
+            (ecdp_set.mprog->puk_gen == NULL))
             return E_UNSUPPORT;
 
-        mac = (void*)ecdp_set.mpmac->puk_gen;
-        program = (void*)ecdp_set.mprog->puk_gen;
+        mac = (void *)ecdp_set.mpmac->puk_gen;
+        program = (void *)ecdp_set.mprog->puk_gen;
     }
 
-    memcpy4b((void*)ecp_regs->mac, mac, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, program, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, mac, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, program, ECP_MPROG_SIZE);
 
     if (prktype == PRKEY) {
         val32 = (get_key_slot_idx(prktype, prkslot) << 1) << 0;
@@ -1302,7 +1298,7 @@ pufs_status_t pufs_ecp_gen_puk(pufs_ec_point_st* puk, pufs_key_type_t prktype,
     {
         val32 = 0x1 << 0;
         ecp_regs->keysel = val32;
-        val32 = get_key_slot_idx(prktype, prkslot) << 4;
+        val32 = (get_key_slot_idx(prktype, prkslot)<<5) + 0x3400;
         ecp_regs->otpkba = val32;
     }
 
@@ -1334,19 +1330,24 @@ pufs_status_t _pufs_ecp_validate_puk(pufs_ec_point_st puk, bool full)
         return E_BUSY;
 
     if (full) {
-        if ((ecdp_set.mpmac->pukv_f == NULL) || (ecdp_set.mprog->pukv_f == NULL))
+        if ((ecdp_set.mpmac->pukv_f == NULL) ||
+            (ecdp_set.mprog->pukv_f == NULL))
             return E_UNSUPPORT;
 
-        memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->pukv_f, ECP_MPMAC_SIZE);
-        memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->pukv_f, ECP_MPROG_SIZE);
+        memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->pukv_f, ECP_MPMAC_SIZE);
+        memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->pukv_f,
+                 ECP_MPROG_SIZE);
     } else {
-        if ((ecdp_set.mpmac->pukv_p == NULL) || (ecdp_set.mprog->pukv_p == NULL))
+        if ((ecdp_set.mpmac->pukv_p == NULL) ||
+            (ecdp_set.mprog->pukv_p == NULL))
             return E_UNSUPPORT;
 
-        // memcpy((void *)ecp_regs->mac, ecdp_set.mpmac->pukv_p, ECP_MPMAC_SIZE);
-        // memcpy((void *)ecp_regs->program, ecdp_set.mprog->pukv_p, ECP_MPROG_SIZE);
-        memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->pukv_p, ECP_MPMAC_SIZE);
-        memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->pukv_p, ECP_MPROG_SIZE);
+        // memcpy((void *)ecp_regs->mac, ecdp_set.mpmac->pukv_p,
+        // ECP_MPMAC_SIZE); memcpy((void *)ecp_regs->program,
+        // ecdp_set.mprog->pukv_p, ECP_MPROG_SIZE);
+        memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->pukv_p, ECP_MPMAC_SIZE);
+        memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->pukv_p,
+                 ECP_MPROG_SIZE);
     }
 
     write_ecp_operand(9, puk.x, elen);
@@ -1365,16 +1366,16 @@ pufs_status_t _pufs_ecp_validate_puk(pufs_ec_point_st puk, bool full)
 /**
  * _pufs_ecp_ecccdh_2e()
  */
-pufs_status_t _pufs_ecp_ecccdh_2e(pufs_ec_point_st puk,
-    pufs_ka_slot_t prkslot,
-    uint8_t* ss)
+pufs_status_t _pufs_ecp_ecccdh_2e(pufs_ec_point_st puk, pufs_ka_slot_t prkslot,
+                                  uint8_t *ss)
 {
     pufs_status_t check;
     // check if ECDP is set
     if (ecdp_set.isset == false)
         return E_INVALID;
     // check KA private key slot
-    if ((check = keyslot_check(true, PRKEY, prkslot, ecc_param[ecdp_set.name].fbits)) != SUCCESS)
+    if ((check = keyslot_check(true, PRKEY, prkslot,
+                               ecc_param[ecdp_set.name].fbits)) != SUCCESS)
         return check;
     uint32_t elen = ecc_param[ecdp_set.name].len;
     if (puk.qlen != elen)
@@ -1384,17 +1385,23 @@ pufs_status_t _pufs_ecp_ecccdh_2e(pufs_ec_point_st puk,
         return E_BUSY;
 
     if (ss == NULL) {
-        if ((ecdp_set.mpmac->eccdh_2e == NULL) || (ecdp_set.mprog->eccdh_2e == NULL))
+        if ((ecdp_set.mpmac->eccdh_2e == NULL) ||
+            (ecdp_set.mprog->eccdh_2e == NULL))
             return E_UNSUPPORT;
 
-        memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->eccdh_2e, ECP_MPMAC_SIZE);
-        memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->eccdh_2e, ECP_MPROG_SIZE);
+        memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->eccdh_2e,
+                 ECP_MPMAC_SIZE);
+        memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->eccdh_2e,
+                 ECP_MPROG_SIZE);
     } else {
-        if ((ecdp_set.mpmac->eccdh_2e_oss == NULL) || (ecdp_set.mprog->eccdh_2e_oss == NULL))
+        if ((ecdp_set.mpmac->eccdh_2e_oss == NULL) ||
+            (ecdp_set.mprog->eccdh_2e_oss == NULL))
             return E_UNSUPPORT;
 
-        memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->eccdh_2e_oss, ECP_MPMAC_SIZE);
-        memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->eccdh_2e_oss, ECP_MPROG_SIZE);
+        memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->eccdh_2e_oss,
+                 ECP_MPMAC_SIZE);
+        memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->eccdh_2e_oss,
+                 ECP_MPROG_SIZE);
     }
 
     uint32_t val32;
@@ -1419,23 +1426,24 @@ pufs_status_t _pufs_ecp_ecccdh_2e(pufs_ec_point_st puk,
  * _pufs_ecp_ecccdh_2e2s()
  */
 pufs_status_t _pufs_ecp_ecccdh_2e2s(pufs_ec_point_st puk_e,
-    pufs_ec_point_st puk_s,
-    pufs_ka_slot_t prkslot_e,
-    pufs_key_type_t prktype_s,
-    uint32_t prkslot_s,
-    uint8_t* ss)
+                                    pufs_ec_point_st puk_s,
+                                    pufs_ka_slot_t prkslot_e,
+                                    pufs_key_type_t prktype_s,
+                                    uint32_t prkslot_s, uint8_t *ss)
 {
     pufs_status_t check;
     // check if ECDP is set
     if (ecdp_set.isset == false)
         return E_INVALID;
     // check KA private key slot for ephemeral private key
-    if ((check = keyslot_check(true, PRKEY, prkslot_e, ecc_param[ecdp_set.name].fbits)) != SUCCESS)
+    if ((check = keyslot_check(true, PRKEY, prkslot_e,
+                               ecc_param[ecdp_set.name].fbits)) != SUCCESS)
         return check;
     // check KA private key slot for static private key
     if ((prktype_s != PRKEY) && (prktype_s != OTPKEY))
         return E_INVALID;
-    if ((check = keyslot_check(true, prktype_s, prkslot_s, ecc_param[ecdp_set.name].fbits)) != SUCCESS)
+    if ((check = keyslot_check(true, prktype_s, prkslot_s,
+                               ecc_param[ecdp_set.name].fbits)) != SUCCESS)
         return check;
     uint32_t elen = ecc_param[ecdp_set.name].len;
     if ((puk_s.qlen != elen) || (puk_e.qlen != elen))
@@ -1445,17 +1453,23 @@ pufs_status_t _pufs_ecp_ecccdh_2e2s(pufs_ec_point_st puk_e,
         return E_BUSY;
 
     if (ss == NULL) {
-        if ((ecdp_set.mpmac->eccdh_2s2e == NULL) || (ecdp_set.mprog->eccdh_2s2e == NULL))
+        if ((ecdp_set.mpmac->eccdh_2s2e == NULL) ||
+            (ecdp_set.mprog->eccdh_2s2e == NULL))
             return E_UNSUPPORT;
 
-        memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->eccdh_2s2e, ECP_MPMAC_SIZE);
-        memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->eccdh_2s2e, ECP_MPROG_SIZE);
+        memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->eccdh_2s2e,
+                 ECP_MPMAC_SIZE);
+        memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->eccdh_2s2e,
+                 ECP_MPROG_SIZE);
     } else {
-        if ((ecdp_set.mpmac->eccdh_2s2e_oss == NULL) || (ecdp_set.mprog->eccdh_2s2e_oss == NULL))
+        if ((ecdp_set.mpmac->eccdh_2s2e_oss == NULL) ||
+            (ecdp_set.mprog->eccdh_2s2e_oss == NULL))
             return E_UNSUPPORT;
 
-        memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->eccdh_2s2e_oss, ECP_MPMAC_SIZE);
-        memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->eccdh_2s2e_oss, ECP_MPROG_SIZE);
+        memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->eccdh_2s2e_oss,
+                 ECP_MPMAC_SIZE);
+        memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->eccdh_2s2e_oss,
+                 ECP_MPROG_SIZE);
     }
 
     uint32_t val32;
@@ -1468,7 +1482,7 @@ pufs_status_t _pufs_ecp_ecccdh_2e2s(pufs_ec_point_st puk_e,
     {
         val32 |= 0x1 << 0;
         ecp_regs->keysel = val32;
-        val32 = get_key_slot_idx(prktype_s, prkslot_s) << 4;
+        val32 = (get_key_slot_idx(prktype_s, prkslot_s)<<5) + 0x3400;
         ecp_regs->otpkba = val32;
     }
 
@@ -1492,7 +1506,7 @@ pufs_status_t _pufs_ecp_ecccdh_2e2s(pufs_ec_point_st puk_e,
  * pufs_ecp_ecdsa_verify_dgst()
  */
 pufs_status_t pufs_ecp_ecdsa_verify_dgst(pufs_ecdsa_sig_st sig, pufs_dgst_st md,
-    pufs_ec_point_st puk)
+                                         pufs_ec_point_st puk)
 {
     // check if ECDP is set
     if (ecdp_set.isset == false)
@@ -1507,8 +1521,9 @@ pufs_status_t pufs_ecp_ecdsa_verify_dgst(pufs_ecdsa_sig_st sig, pufs_dgst_st md,
     if ((ecdp_set.mpmac->ecdsa_v == NULL) || (ecdp_set.mprog->ecdsa_v == NULL))
         return E_UNSUPPORT;
 
-    memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->ecdsa_v, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->ecdsa_v, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->ecdsa_v, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->ecdsa_v,
+             ECP_MPROG_SIZE);
 
     // handle message digest
     uint8_t z[MAXELEN];
@@ -1533,8 +1548,8 @@ pufs_status_t pufs_ecp_ecdsa_verify_dgst(pufs_ecdsa_sig_st sig, pufs_dgst_st md,
  * pufs_ecp_ecdsa_verify_msg()
  */
 pufs_status_t pufs_ecp_ecdsa_verify_msg(pufs_ecdsa_sig_st sig,
-    const uint8_t* msg, uint32_t msglen,
-    pufs_hash_t hash, pufs_ec_point_st puk)
+                                        const uint8_t *msg, uint32_t msglen,
+                                        pufs_hash_t hash, pufs_ec_point_st puk)
 {
     pufs_status_t check;
     // Step 1: calculate the digest
@@ -1547,14 +1562,16 @@ pufs_status_t pufs_ecp_ecdsa_verify_msg(pufs_ecdsa_sig_st sig,
 /**
  * pufs_ecp_ecdsa_verify_dgst_otpkey()
  */
-pufs_status_t pufs_ecp_ecdsa_verify_dgst_otpkey(
-    pufs_ecdsa_sig_st sig, pufs_dgst_st md, pufs_rt_slot_t puk)
+pufs_status_t pufs_ecp_ecdsa_verify_dgst_otpkey(pufs_ecdsa_sig_st sig,
+                                                pufs_dgst_st md,
+                                                pufs_rt_slot_t puk)
 {
     pufs_status_t check;
     // check if ECDP is set
     if (ecdp_set.isset == false)
         return E_INVALID;
-    if ((check = keyslot_check(true, OTPKEY, puk, ecc_param[ecdp_set.name].fbits)) != SUCCESS)
+    if ((check = keyslot_check(true, OTPKEY, puk,
+                               ecc_param[ecdp_set.name].fbits)) != SUCCESS)
         return check;
     uint32_t elen = ecc_param[ecdp_set.name].len;
     if (sig.qlen != elen)
@@ -1563,13 +1580,17 @@ pufs_status_t pufs_ecp_ecdsa_verify_dgst_otpkey(
     if (ecp_regs->status & ECP_STATUS_BUSY_MASK)
         return E_BUSY;
 
-    if ((ecdp_set.mpmac->ecdsa_v_otpk == NULL) || (ecdp_set.mprog->ecdsa_v_otpk == NULL))
+    if ((ecdp_set.mpmac->ecdsa_v_otpk == NULL) ||
+        (ecdp_set.mprog->ecdsa_v_otpk == NULL))
         return E_UNSUPPORT;
 
-    // memcpy((void *)ecp_regs->mac, ecdp_set.mpmac->ecdsa_v_otpk, ECP_MPMAC_SIZE);
-    // memcpy((void *)ecp_regs->program, ecdp_set.mprog->ecdsa_v_otpk, ECP_MPROG_SIZE);
-    memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->ecdsa_v_otpk, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->ecdsa_v_otpk, ECP_MPROG_SIZE);
+    // memcpy((void *)ecp_regs->mac, ecdp_set.mpmac->ecdsa_v_otpk,
+    // ECP_MPMAC_SIZE); memcpy((void *)ecp_regs->program,
+    // ecdp_set.mprog->ecdsa_v_otpk, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->ecdsa_v_otpk,
+             ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->ecdsa_v_otpk,
+             ECP_MPROG_SIZE);
 
     uint8_t z[MAXELEN];
     get_z(ecdp_set.name, z, md.dgst, md.dlen);
@@ -1578,7 +1599,7 @@ pufs_status_t pufs_ecp_ecdsa_verify_dgst_otpkey(
     write_ecp_operand(10, sig.s, elen);
 
     uint32_t val32;
-    val32 = get_key_slot_idx(OTPKEY, puk) << 4;
+    val32 = (get_key_slot_idx(OTPKEY, puk)<<5) + 0x3400;
     ecp_regs->otpkba = val32;
 
     val32 = pufs_ecc_start();
@@ -1593,9 +1614,11 @@ pufs_status_t pufs_ecp_ecdsa_verify_dgst_otpkey(
 /**
  * pufs_ecp_ecdsa_verify_msg_otpkey()
  */
-pufs_status_t pufs_ecp_ecdsa_verify_msg_otpkey(
-    pufs_ecdsa_sig_st sig, const uint8_t* msg, uint32_t msglen,
-    pufs_hash_t hash, pufs_rt_slot_t puk)
+pufs_status_t pufs_ecp_ecdsa_verify_msg_otpkey(pufs_ecdsa_sig_st sig,
+                                               const uint8_t *msg,
+                                               uint32_t msglen,
+                                               pufs_hash_t hash,
+                                               pufs_rt_slot_t puk)
 {
     pufs_status_t check;
     // Step 1: calculate the digest
@@ -1608,9 +1631,9 @@ pufs_status_t pufs_ecp_ecdsa_verify_msg_otpkey(
 /**
  * _pufs_ecp_ecdsa_sign_dgst()
  */
-pufs_status_t _pufs_ecp_ecdsa_sign_dgst(pufs_ecdsa_sig_st* sig, pufs_dgst_st md,
-    pufs_key_type_t prktype,
-    uint32_t prkslot, const uint8_t* k)
+pufs_status_t _pufs_ecp_ecdsa_sign_dgst(pufs_ecdsa_sig_st *sig, pufs_dgst_st md,
+                                        pufs_key_type_t prktype,
+                                        uint32_t prkslot, const uint8_t *k)
 {
     pufs_status_t check;
     // check if ECDP is set
@@ -1619,7 +1642,8 @@ pufs_status_t _pufs_ecp_ecdsa_sign_dgst(pufs_ecdsa_sig_st* sig, pufs_dgst_st md,
     // check KA private key slot
     if ((prktype != PRKEY) && (prktype != OTPKEY))
         return E_INVALID;
-    if ((check = keyslot_check(true, prktype, prkslot, ecc_param[ecdp_set.name].fbits)) != SUCCESS)
+    if ((check = keyslot_check(true, prktype, prkslot,
+                               ecc_param[ecdp_set.name].fbits)) != SUCCESS)
         return check;
 
     if (ecp_regs->status & ECP_STATUS_BUSY_MASK)
@@ -1628,8 +1652,9 @@ pufs_status_t _pufs_ecp_ecdsa_sign_dgst(pufs_ecdsa_sig_st* sig, pufs_dgst_st md,
     if ((ecdp_set.mpmac->ecdsa_s == NULL) || (ecdp_set.mprog->ecdsa_s == NULL))
         return E_UNSUPPORT;
 
-    memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->ecdsa_s, ECP_MPMAC_SIZE);
-    memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->ecdsa_s, ECP_MPROG_SIZE);
+    memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->ecdsa_s, ECP_MPMAC_SIZE);
+    memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->ecdsa_s,
+             ECP_MPROG_SIZE);
 
     uint32_t val32;
     if (prktype == PRKEY) {
@@ -1639,7 +1664,7 @@ pufs_status_t _pufs_ecp_ecdsa_sign_dgst(pufs_ecdsa_sig_st* sig, pufs_dgst_st md,
     {
         val32 = 0x1 << 0;
         ecp_regs->keysel = val32;
-        val32 = get_key_slot_idx(prktype, prkslot) << 4;
+        val32 = (get_key_slot_idx(prktype, prkslot)<<5) + 0x3400;
         ecp_regs->otpkba = val32;
     }
 
@@ -1649,11 +1674,14 @@ pufs_status_t _pufs_ecp_ecdsa_sign_dgst(pufs_ecdsa_sig_st* sig, pufs_dgst_st md,
     get_z(ecdp_set.name, z, md.dgst, md.dlen);
     write_ecp_operand(6, z, elen);
     if (k != NULL) {
-        if ((ecdp_set.mpmac->ecdsa_s_ik == NULL) || (ecdp_set.mprog->ecdsa_s_ik == NULL))
+        if ((ecdp_set.mpmac->ecdsa_s_ik == NULL) ||
+            (ecdp_set.mprog->ecdsa_s_ik == NULL))
             return E_UNSUPPORT;
 
-        memcpy4b((void*)ecp_regs->mac, ecdp_set.mpmac->ecdsa_s_ik, ECP_MPMAC_SIZE);
-        memcpy4b((void*)ecp_regs->program, ecdp_set.mprog->ecdsa_s_ik, ECP_MPROG_SIZE);
+        memcpy4b((void *)ecp_regs->mac, ecdp_set.mpmac->ecdsa_s_ik,
+                 ECP_MPMAC_SIZE);
+        memcpy4b((void *)ecp_regs->program, ecdp_set.mprog->ecdsa_s_ik,
+                 ECP_MPROG_SIZE);
 
         write_ecp_operand(7, k, elen);
     }
@@ -1673,10 +1701,11 @@ pufs_status_t _pufs_ecp_ecdsa_sign_dgst(pufs_ecdsa_sig_st* sig, pufs_dgst_st md,
 /**
  * _pufs_ecp_ecdsa_sign_msg()
  */
-pufs_status_t _pufs_ecp_ecdsa_sign_msg(
-    pufs_ecdsa_sig_st* sig, const uint8_t* msg, uint32_t msglen,
-    pufs_hash_t hash, pufs_key_type_t prktype, uint32_t prkslot,
-    const uint8_t* k)
+pufs_status_t _pufs_ecp_ecdsa_sign_msg(pufs_ecdsa_sig_st *sig,
+                                       const uint8_t *msg, uint32_t msglen,
+                                       pufs_hash_t hash,
+                                       pufs_key_type_t prktype,
+                                       uint32_t prkslot, const uint8_t *k)
 {
     pufs_status_t check;
     // Step 1: calculate the digest

@@ -23,49 +23,49 @@
 #define __PUFS_KWP_REGS_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 //----------------------REGISTER SIZES--------------------------------------//
 #define KWP_KEY_MAXLEN 80 ///< the byte length of KWP_KEY_IN_OUT_ADDR
 
+    //----------------------REGISTER
+    //STRUCT-------------------------------------//
 
-//----------------------REGISTER STRUCT-------------------------------------//
-
-struct pufs_kwp_regs
-{
-    volatile uint32_t version;
-    volatile uint32_t interrupt;
-    volatile uint32_t feature;
-    uint32_t _pad1;
-    volatile uint32_t status;
-    volatile uint32_t start;
-    volatile uint32_t cfg;
-    uint32_t _pad2[5];
-    volatile uint32_t iv[4];
-    volatile uint32_t key[KWP_KEY_MAXLEN/4];
-};
+    struct pufs_kwp_regs {
+        volatile uint32_t version;
+        volatile uint32_t interrupt;
+        volatile uint32_t feature;
+        uint32_t _pad1;
+        volatile uint32_t status;
+        volatile uint32_t start;
+        volatile uint32_t cfg;
+        uint32_t _pad2[5];
+        volatile uint32_t iv[4];
+        volatile uint32_t key[KWP_KEY_MAXLEN / 4];
+    };
 
 //----------------------REGISTER BIT MASKS----------------------------------//
-#define KWP_INTRPT_INTRPT_ST_MASK       0x00000001
-#define KWP_INTRPT_INTRPT_EN_MASK       0x00010000
-#define KWP_FEATURE_AES_CBC_CS2_E_MASK  0x00000001
-#define KWP_FEATURE_AES_CBC_CS2_D_MASK  0x00000002
-#define KWP_FEATURE_AES_KW_E_MASK       0x00000004
-#define KWP_FEATURE_AES_KW_D_MASK       0x00000008
-#define KWP_FEATURE_AES_KWP_E_MASK      0x00000010
-#define KWP_FEATURE_AES_KWP_D_MASK      0x00000020
-#define KWP_STATUS_BUSY_MASK            0x00000001
-#define KWP_STATUS_RESP_MASK            0xfffffffe
-#define KWP_START_START_P_MASK          0x00000001
-#define KWP_CFG_CMD_MASK                0x00000003
-#define KWP_CFG_CIPH_MASK               0x00000004
-#define KWP_CFG_ALGO_MASK               0x000000f0
-#define KWP_CFG_KEY_SIZE_MASK           0x0007ff00
-#define KWP_CFG_KEY_SRC_DST_MASK        0x00080000
-#define KWP_CFG_KEY_IDX_MASK            0x00f00000
-#define KWP_CFG_KEK_IDX_MASK            0x0f000000
-#define KWP_CFG_KEK_SIZE_MASK           0x30000000
+#define KWP_INTRPT_INTRPT_ST_MASK      0x00000001
+#define KWP_INTRPT_INTRPT_EN_MASK      0x00010000
+#define KWP_FEATURE_AES_CBC_CS2_E_MASK 0x00000001
+#define KWP_FEATURE_AES_CBC_CS2_D_MASK 0x00000002
+#define KWP_FEATURE_AES_KW_E_MASK      0x00000004
+#define KWP_FEATURE_AES_KW_D_MASK      0x00000008
+#define KWP_FEATURE_AES_KWP_E_MASK     0x00000010
+#define KWP_FEATURE_AES_KWP_D_MASK     0x00000020
+#define KWP_STATUS_BUSY_MASK           0x00000001
+#define KWP_STATUS_RESP_MASK           0xfffffffe
+#define KWP_START_START_P_MASK         0x00000001
+#define KWP_CFG_CMD_MASK               0x00000003
+#define KWP_CFG_CIPH_MASK              0x00000004
+#define KWP_CFG_ALGO_MASK              0x000000f0
+#define KWP_CFG_KEY_SIZE_MASK          0x0007ff00
+#define KWP_CFG_KEY_SRC_DST_MASK       0x00080000
+#define KWP_CFG_KEY_IDX_MASK           0x00f00000
+#define KWP_CFG_KEK_IDX_MASK           0x0f000000
+#define KWP_CFG_KEK_SIZE_MASK          0x30000000
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

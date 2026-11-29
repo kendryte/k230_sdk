@@ -27,7 +27,8 @@ endif
 
 export K230_SDK_ROOT := $(shell pwd)
 ifeq ("$(origin CONF)", "command line")
-$(shell echo CONF=$(CONF)>.last_conf;cp configs/$(CONF) .config)
+$(shell echo CONF=$(CONF)>.last_conf; \
+cmp -s configs/$(CONF) .config || cp configs/$(CONF) .config)
 else
 $(shell [ -f .last_conf ] || ( echo CONF=k230_evb_defconfig>.last_conf; cp configs/k230_evb_defconfig .config ) )
 endif
@@ -120,8 +121,8 @@ prepare_sourcecode:prepare_toolchain
 #ai
 	@echo "download nncase sdk"
 	@rm -rf src/big/utils/; rm -rf src/big/ai;
-	@wget -q --show-progress $(DOWNLOAD_URL)/downloads/kmodel/kmodel_v2.10.0.tgz -O - | tar -xzC src/big/
-	@wget -q --show-progress $(DOWNLOAD_URL)/downloads/nncase/nncase_k230_rtos_v2.10.0.tgz -O - | tar -xzC src/big/
+	@wget -q --show-progress $(DOWNLOAD_URL)/downloads/kmodel/kmodel_v2.11.0.tgz -O - | tar -xzC src/big/
+	@wget -q --show-progress $(DOWNLOAD_URL)/downloads/nncase/nncase_k230_rtos_v2.11.0.tgz -O - | tar -xzC src/big/
 
 #big utils
 	@echo "download big utils"
@@ -177,7 +178,7 @@ check_src:check_toolchain
 
 #.PHONY: defconfig
 defconfig:   $(DEFCONFIG)   .last_conf
-	@cp $(DEFCONFIG) .config;
+	@cmp -s $(DEFCONFIG) .config || cp $(DEFCONFIG) .config
 	@touch $@
 
 .PHONY: savedefconfig
@@ -200,12 +201,14 @@ prepare_memory: defconfig  .config  tools/menuconfig_to_code.sh  parse.mak
 	@if [ ! -f tools/kconfig/conf ];then cd $(KCONFIG_PATH);make  conf;cd -;fi
 	@mkdir -p  include/generated/  include/config/;
 	@./tools/kconfig/conf --silentoldconfig  --olddefconfig $(KCONFIG_CFG)
-	@cp include/generated/autoconf.h src/little/uboot/board/canaan/common/sdk_autoconf.h
-	@cp include/generated/autoconf.h src/big/mpp/include/comm/k_autoconf_comm.h
-
-#	#@cp include/generated/autoconf.h src/little/buildroot-ext/package/feature_opreation/src/sdk_autoconf.h
-	@rm -rf include;
+	@# Copy only if content changed (avoid timestamp update)
+	@cmp -s include/generated/autoconf.h src/little/uboot/board/canaan/common/sdk_autoconf.h || \
+	cp include/generated/autoconf.h src/little/uboot/board/canaan/common/sdk_autoconf.h
+	@cmp -s include/generated/autoconf.h src/big/mpp/include/comm/k_autoconf_comm.h || \
+	cp include/generated/autoconf.h src/big/mpp/include/comm/k_autoconf_comm.h
+	@# regenerate code only if needed
 	@./tools/menuconfig_to_code.sh
+	@rm -rf include
 	@touch $@
 
 .PHONY: mpp-kernel

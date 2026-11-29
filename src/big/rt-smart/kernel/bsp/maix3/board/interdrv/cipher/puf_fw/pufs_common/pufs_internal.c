@@ -24,9 +24,9 @@
 #ifndef __USE_POSIX199309
 #define __USE_POSIX199309
 #endif /* __USE_POSIX199309 */
-#include <time.h>
 #include "pufs_internal.h"
 #include <lwp_user_mm.h>
+#include <time.h>
 
 /*****************************************************************************
  * Variables
@@ -39,10 +39,10 @@ uint8_t pufs_buffer[BUFFER_SIZE];
 /**
  * segment()
  */
-blsegs segment(uint8_t* buf, uint32_t buflen, const uint8_t* in,
-    uint32_t inlen, uint32_t blocksize, uint32_t minlen)
+blsegs segment(uint8_t *buf, uint32_t buflen, const uint8_t *in, uint32_t inlen,
+               uint32_t blocksize, uint32_t minlen)
 {
-    blsegs ret = { .nsegs = 0 };
+    blsegs ret = {.nsegs = 0};
 
     // calculate total number of blocks to be processed
     uint32_t nprocblocks = 0;
@@ -51,12 +51,12 @@ blsegs segment(uint8_t* buf, uint32_t buflen, const uint8_t* in,
 
     // no available block for processing, keep input in the internal buffer.
     if (nprocblocks == 0) {
-        ret.seg[ret.nsegs++] = (segstr) { false, buf, buflen };
-        ret.seg[ret.nsegs++] = (segstr) { false, in, inlen };
+        ret.seg[ret.nsegs++] = (segstr){false, buf, buflen};
+        ret.seg[ret.nsegs++] = (segstr){false, in, inlen};
         return ret;
     }
 
-    const uint8_t* start = in;
+    const uint8_t *start = in;
     // some blocks are ready for processing,
     // using bytes in the internal buffer first
     if (buflen != 0) {
@@ -69,33 +69,33 @@ blsegs segment(uint8_t* buf, uint32_t buflen, const uint8_t* in,
                 proclen += blocksize;
                 nprocblocks--;
             }
-            if (lwp_get_from_user(buf + buflen, (void*)start, proclen - buflen) == 0)
+            if (lwp_get_from_user(buf + buflen, (void *)start,
+                                  proclen - buflen) == 0)
                 memcpy(buf + buflen, start, proclen - buflen);
-            ret.seg[ret.nsegs++] = (segstr) { true, buf, proclen };
+            ret.seg[ret.nsegs++] = (segstr){true, buf, proclen};
             start += (proclen - buflen);
             inlen -= (proclen - buflen);
         } else // some data will be remained in the internal buffer
         {
-            ret.seg[ret.nsegs++] = (segstr) { true, buf,
-                nprocblocks * blocksize };
-            ret.seg[ret.nsegs++] = (segstr) { false,
-                buf + nprocblocks * blocksize,
-                buflen - nprocblocks * blocksize };
+            ret.seg[ret.nsegs++] = (segstr){true, buf, nprocblocks * blocksize};
+            ret.seg[ret.nsegs++] =
+                (segstr){false, buf + nprocblocks * blocksize,
+                         buflen - nprocblocks * blocksize};
             nprocblocks = 0;
         }
     }
     // deal with input data
     if (nprocblocks > 0) {
-        ret.seg[ret.nsegs++] = (segstr) { true, start, nprocblocks * blocksize };
+        ret.seg[ret.nsegs++] = (segstr){true, start, nprocblocks * blocksize};
     }
-    ret.seg[ret.nsegs++] = (segstr) { false, start + nprocblocks * blocksize,
-        inlen - nprocblocks * blocksize };
+    ret.seg[ret.nsegs++] = (segstr){false, start + nprocblocks * blocksize,
+                                    inlen - nprocblocks * blocksize};
     return ret;
 }
 /**
  * pin()
  */
-void pin(const char* header, const uint8_t* content, const int len)
+void pin(const char *header, const uint8_t *content, const int len)
 {
     printf("%s(%u) = 0x", header, len);
     for (int i = 0; i < len; i++)
@@ -108,5 +108,6 @@ void pin(const char* header, const uint8_t* content, const int len)
 void version_check(uint32_t version, uint32_t target)
 {
     if (version != target)
-        err(1, "current version 0x%x is not matched to supported version 0x%x", (unsigned int)target, (unsigned int)version);
+        err(1, "current version 0x%x is not matched to supported version 0x%x",
+            (unsigned int)target, (unsigned int)version);
 }

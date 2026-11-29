@@ -23,73 +23,74 @@
 #define __PUFS_INTERNAL_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-#include "pufs_common.h"
 #include "pufs_bare.h"
-#include "pufs_reg_ctrl.h"
+#include "pufs_common.h"
 #include "pufs_log.h"
+#include "pufs_reg_ctrl.h"
 
 /*****************************************************************************
  * Macros
  ****************************************************************************/
-#define UNUSED(x) (void)(x)
+#define UNUSED(x)    (void)(x)
 #define CHUNK_MAXLEN 65536
 
-/*****************************************************************************
- * Structures
- ****************************************************************************/
-typedef struct {
-    bool process;
-    const uint8_t* addr;
-    uint32_t len;
-} segstr;
+    /*****************************************************************************
+     * Structures
+     ****************************************************************************/
+    typedef struct {
+        bool process;
+        const uint8_t *addr;
+        uint32_t len;
+    } segstr;
 
-typedef struct {
-    uint32_t nsegs;
-    segstr seg[3];
-} blsegs;
+    typedef struct {
+        uint32_t nsegs;
+        segstr seg[3];
+    } blsegs;
 
-struct pufs_context {
-    uintptr_t base_addr;
-    size_t    size;
-};
+    struct pufs_context {
+        uintptr_t base_addr;
+        size_t size;
+    };
 
-/*****************************************************************************
- * Variables
- ****************************************************************************/
-extern struct pufs_context pufs_context;
+    /*****************************************************************************
+     * Variables
+     ****************************************************************************/
+    extern struct pufs_context pufs_context;
 #ifndef BUFFER_SIZE
 #define BUFFER_SIZE 512 // To ensure PKC works, the minimum buffer size is 512
 #endif
-extern uint8_t pufs_buffer[BUFFER_SIZE];
+    extern uint8_t pufs_buffer[BUFFER_SIZE];
 
-/*****************************************************************************
- * Internal functions
- ****************************************************************************/
-void version_check(uint32_t version, uint32_t target);
-/**
- * @brief Buffer manipulation for blockwise operations
- *
- * @param buf The pointer to the internal buffer.
- * @param buflen The length of data in the internal buffer in bytes.
- * @param in The pointer to the input data.
- * @param inlen The length of input data in bytes.
- * @param blocksize The blocksize in bytes for HW processing.
- * @param minlen The minimum length should be kept in internal buffer.
- * @return segments for blockwise operation or buffering data
- */
-blsegs segment(uint8_t* buf, uint32_t buflen, const uint8_t* in, uint32_t inlen,
-               uint32_t blocksize, uint32_t minlen);
-/**
- * @brief Print byte array as "header(len): 0xXXXXX..."
- *
- * @param header The header
- * @param content The byte array
- * @param len The size of the byte array in bytes.
- */
-void pin(const char* header, const uint8_t* content, const int len);
+    /*****************************************************************************
+     * Internal functions
+     ****************************************************************************/
+    void version_check(uint32_t version, uint32_t target);
+    /**
+     * @brief Buffer manipulation for blockwise operations
+     *
+     * @param buf The pointer to the internal buffer.
+     * @param buflen The length of data in the internal buffer in bytes.
+     * @param in The pointer to the input data.
+     * @param inlen The length of input data in bytes.
+     * @param blocksize The blocksize in bytes for HW processing.
+     * @param minlen The minimum length should be kept in internal buffer.
+     * @return segments for blockwise operation or buffering data
+     */
+    blsegs segment(uint8_t *buf, uint32_t buflen, const uint8_t *in,
+                   uint32_t inlen, uint32_t blocksize, uint32_t minlen);
+    /**
+     * @brief Print byte array as "header(len): 0xXXXXX..."
+     *
+     * @param header The header
+     * @param content The byte array
+     * @param len The size of the byte array in bytes.
+     */
+    void pin(const char *header, const uint8_t *content, const int len);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

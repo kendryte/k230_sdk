@@ -62,6 +62,7 @@ typedef enum
     K_ID_ADEC           = 15,   /**< audio decoding device                      */
     K_ID_AO             = 16,   /**< audio output device                        */
     K_ID_DPU            = 17,   /**< depth Process Unit                         */
+    K_ID_ISP            = 18,   /**< ISP device                                 */
 
     K_ID_V_VI,                  /**< virtual video input device                 */
     K_ID_V_VO,                  /**< virtual video output device                */

@@ -29,36 +29,36 @@
 
 #define PUFS_UID_GET _IOWR('P', 0x00, int)
 
-#define PUFS_KEY_INOUT _IOWR('P', 0x10, int)
+#define PUFS_KEY_INOUT  _IOWR('P', 0x10, int)
 #define PUFS_KEY_DERIVE _IOWR('P', 0x11, int)
 
-#define PUFS_HASH_INIT _IOWR('P', 0x20, int)
+#define PUFS_HASH_INIT   _IOWR('P', 0x20, int)
 #define PUFS_HASH_UPDATE _IOWR('P', 0x21, int)
-#define PUFS_HASH_FINAL _IOWR('P', 0x22, int)
+#define PUFS_HASH_FINAL  _IOWR('P', 0x22, int)
 
-#define PUFS_MAC_INIT _IOWR('P', 0x28, int)
+#define PUFS_MAC_INIT   _IOWR('P', 0x28, int)
 #define PUFS_MAC_UPDATE _IOWR('P', 0x29, int)
-#define PUFS_MAC_FINAL _IOWR('P', 0x2a, int)
+#define PUFS_MAC_FINAL  _IOWR('P', 0x2a, int)
 
-#define PUFS_SKCIPHER_INIT _IOWR('P', 0x30, int)
+#define PUFS_SKCIPHER_INIT   _IOWR('P', 0x30, int)
 #define PUFS_SKCIPHER_UPDATE _IOWR('P', 0x31, int)
-#define PUFS_SKCIPHER_FINAL _IOWR('P', 0x32, int)
+#define PUFS_SKCIPHER_FINAL  _IOWR('P', 0x32, int)
 
-#define PUFS_ECC_PRK_GEN _IOWR('P', 0x40, int)
-#define PUFS_ECC_PUK_GEN _IOWR('P', 0x41, int)
+#define PUFS_ECC_PRK_GEN    _IOWR('P', 0x40, int)
+#define PUFS_ECC_PUK_GEN    _IOWR('P', 0x41, int)
 #define PUFS_ECC_PUK_VERIFY _IOWR('P', 0x42, int)
-#define PUFS_ECC_CDH _IOWR('P', 0x43, int)
+#define PUFS_ECC_CDH        _IOWR('P', 0x43, int)
 
-#define PUFS_ECDSA_SIGN _IOWR('P', 0x45, int)
+#define PUFS_ECDSA_SIGN   _IOWR('P', 0x45, int)
 #define PUFS_ECDSA_VERIFY _IOWR('P', 0x46, int)
 
-#define PUFS_SM2_SIGN _IOWR('P', 0x48, int)
+#define PUFS_SM2_SIGN   _IOWR('P', 0x48, int)
 #define PUFS_SM2_VERIFY _IOWR('P', 0x49, int)
-#define PUFS_SM2_ENC _IOWR('P', 0x4A, int)
-#define PUFS_SM2_DEC _IOWR('P', 0x4B, int)
-#define PUFS_SM2_KEX _IOWR('P', 0x4C, int)
+#define PUFS_SM2_ENC    _IOWR('P', 0x4A, int)
+#define PUFS_SM2_DEC    _IOWR('P', 0x4B, int)
+#define PUFS_SM2_KEX    _IOWR('P', 0x4C, int)
 
-#define PUFS_RSA_SIGN _IOWR('P', 0x4E, int)
+#define PUFS_RSA_SIGN   _IOWR('P', 0x4E, int)
 #define PUFS_RSA_VERIFY _IOWR('P', 0x4F, int)
 
 typedef enum {
@@ -200,10 +200,7 @@ typedef enum {
     RSA_PSS,
 } pufs_rsamode_t;
 
-typedef enum {
-    SM2CT_C1C2C3,
-    SM2CT_C1C3C2
-} pufs_sm2ct_format_t;
+typedef enum { SM2CT_C1C2C3, SM2CT_C1C3C2 } pufs_sm2ct_format_t;
 
 typedef enum {
     MAC_HMAC,
@@ -244,7 +241,7 @@ typedef struct {
     uint8_t mode;
     uint8_t keytype;
     uint8_t keyslot;
-    uint8_t* keyaddr;
+    uint8_t *keyaddr;
     uint32_t keybits;
     uint8_t keywrap;
     uint8_t kwslot;
@@ -266,11 +263,11 @@ typedef struct {
     uint32_t zbits;
     uint32_t saltlen;
     uint32_t infolen;
-    uint8_t* iv;
-    uint8_t* zaddr;
-    uint8_t* salt;
-    uint8_t* info;
-    uint8_t* out;
+    uint8_t *iv;
+    uint8_t *zaddr;
+    uint8_t *salt;
+    uint8_t *info;
+    uint8_t *out;
 } pufs_key_derive_t;
 
 typedef struct {
@@ -282,17 +279,17 @@ typedef struct {
     uint8_t mode;
     uint8_t keytype;
     uint32_t keybits;
-    uint8_t* keyaddr;
+    uint8_t *keyaddr;
 } pufs_mac_init_t;
 
 typedef struct {
-    uint8_t* msg;
+    uint8_t *msg;
     uint32_t msglen;
 } pufs_hash_update_t, pufs_mac_update_t;
 
 typedef struct {
-    uint8_t* dgst;
-    uint32_t* dlen;
+    uint8_t *dgst;
+    uint32_t *dlen;
 } pufs_hash_final_t, pufs_mac_final_t;
 
 typedef struct {
@@ -304,8 +301,8 @@ typedef struct {
             uint8_t keytype;
             uint32_t keybits;
             uint32_t ivlen;
-            uint8_t* keyaddr;
-            uint8_t* iv;
+            uint8_t *keyaddr;
+            uint8_t *iv;
         } aes, sm4, aes_gcm;
         struct {
             uint8_t keytype;
@@ -314,32 +311,32 @@ typedef struct {
             uint32_t aadlen;
             uint32_t inlen;
             uint32_t taglen;
-            uint8_t* keyaddr;
-            uint8_t* nonce;
+            uint8_t *keyaddr;
+            uint8_t *nonce;
         } aes_ccm;
         struct {
             uint8_t keytype1;
             uint8_t keytype2;
             uint32_t keybits;
             uint32_t ivlen;
-            uint8_t* keyaddr1;
-            uint8_t* keyaddr2;
-            uint8_t* iv;
+            uint8_t *keyaddr1;
+            uint8_t *keyaddr2;
+            uint8_t *iv;
         } aes_xts;
     };
 } pufs_skcipher_init_t;
 
 typedef struct {
-    uint8_t* out;
-    uint32_t* outlen;
-    uint8_t* in;
+    uint8_t *out;
+    uint32_t *outlen;
+    uint8_t *in;
     uint32_t inlen;
 } pufs_skcipher_update_t;
 
 typedef struct {
-    uint8_t* out;
-    uint32_t* outlen;
-    uint8_t* tag;
+    uint8_t *out;
+    uint32_t *outlen;
+    uint8_t *tag;
     uint32_t taglen;
 } pufs_skcipher_final_t;
 
@@ -352,9 +349,9 @@ typedef struct {
     uint32_t keybits;
     uint32_t saltlen;
     uint32_t infolen;
-    uint8_t* keyaddr;
-    uint8_t* salt;
-    uint8_t* info;
+    uint8_t *keyaddr;
+    uint8_t *salt;
+    uint8_t *info;
 } pufs_ecc_prk_gen_t;
 
 #define QLEN_MAX 72
@@ -368,12 +365,12 @@ typedef struct {
     uint8_t ecctype;
     uint8_t prktype;
     uint8_t prkslot;
-    pufs_ecc_puk_t* puk;
+    pufs_ecc_puk_t *puk;
 } pufs_ecc_puk_gen_t;
 
 typedef struct {
     uint8_t ecctype;
-    pufs_ecc_puk_t* puk;
+    pufs_ecc_puk_t *puk;
 } pufs_ecc_puk_verify_t;
 
 typedef struct {
@@ -382,9 +379,9 @@ typedef struct {
     uint8_t prkslot_e;
     uint8_t prktype_s;
     uint8_t prkslot_s;
-    pufs_ecc_puk_t* puk_e;
-    pufs_ecc_puk_t* puk_s;
-    uint8_t* out;
+    pufs_ecc_puk_t *puk_e;
+    pufs_ecc_puk_t *puk_s;
+    uint8_t *out;
 } pufs_ecc_cdh_t;
 
 #define NLEN_MAX 72
@@ -399,19 +396,19 @@ typedef struct {
     uint8_t prktype;
     uint8_t prkslot;
     uint32_t mdlen;
-    uint8_t* md;
-    pufs_ecdsa_sig_t* sig;
+    uint8_t *md;
+    pufs_ecdsa_sig_t *sig;
 } pufs_ecdsa_sign_t;
 
 typedef struct {
     uint8_t ecctype;
     uint32_t mdlen;
     union {
-        pufs_ecc_puk_t* puk;
+        pufs_ecc_puk_t *puk;
         uint64_t otpslot;
     };
-    uint8_t* md;
-    pufs_ecdsa_sig_t* sig;
+    uint8_t *md;
+    pufs_ecdsa_sig_t *sig;
 } pufs_ecdsa_verify_t;
 
 typedef struct {
@@ -419,36 +416,36 @@ typedef struct {
     uint8_t prkslot;
     uint32_t idlen;
     uint32_t msglen;
-    uint8_t* id;
-    uint8_t* msg;
-    pufs_ecdsa_sig_t* sig;
+    uint8_t *id;
+    uint8_t *msg;
+    pufs_ecdsa_sig_t *sig;
 } pufs_sm2_sign_t;
 
 typedef struct {
     uint32_t idlen;
     uint32_t msglen;
-    pufs_ecc_puk_t* puk;
-    uint8_t* id;
-    uint8_t* msg;
-    pufs_ecdsa_sig_t* sig;
+    pufs_ecc_puk_t *puk;
+    uint8_t *id;
+    uint8_t *msg;
+    pufs_ecdsa_sig_t *sig;
 } pufs_sm2_verify_t;
 
 typedef struct {
     uint8_t format;
     uint32_t inlen;
-    uint8_t* in;
-    uint8_t* out;
-    uint32_t* outlen;
-    pufs_ecc_puk_t* puk;
+    uint8_t *in;
+    uint8_t *out;
+    uint32_t *outlen;
+    pufs_ecc_puk_t *puk;
 } pufs_sm2_enc_t;
 
 typedef struct {
     uint8_t format;
     uint8_t prkslot;
     uint32_t inlen;
-    uint8_t* in;
-    uint8_t* out;
-    uint32_t* outlen;
+    uint8_t *in;
+    uint8_t *out;
+    uint32_t *outlen;
 } pufs_sm2_dec_t;
 
 typedef struct {
@@ -458,15 +455,15 @@ typedef struct {
     uint32_t idllen;
     uint32_t idrlen;
     uint32_t keybits;
-    pufs_ecc_puk_t* pukr;
-    pufs_ecc_puk_t* tpukr;
-    uint8_t* idl;
-    uint8_t* idr;
-    uint8_t* key;
-    uint8_t* dgst2;
-    uint32_t* dlen2;
-    uint8_t* dgst3;
-    uint32_t* dlen3;
+    pufs_ecc_puk_t *pukr;
+    pufs_ecc_puk_t *tpukr;
+    uint8_t *idl;
+    uint8_t *idr;
+    uint8_t *key;
+    uint8_t *dgst2;
+    uint32_t *dlen2;
+    uint8_t *dgst3;
+    uint32_t *dlen3;
 } pufs_sm2_kex_t;
 
 typedef struct {
@@ -476,11 +473,11 @@ typedef struct {
     uint32_t puk;
     uint32_t msglen;
     uint32_t saltlen;
-    uint8_t* sig;
-    uint8_t* n;
-    uint8_t* prk;
-    uint8_t* msg;
-    uint8_t* salt;
+    uint8_t *sig;
+    uint8_t *n;
+    uint8_t *prk;
+    uint8_t *msg;
+    uint8_t *salt;
 } pufs_rsa_sign_t;
 
 typedef struct {
@@ -489,43 +486,43 @@ typedef struct {
     uint8_t hashtype;
     uint32_t puk;
     uint32_t msglen;
-    uint8_t* sig;
-    uint8_t* n;
-    uint8_t* msg;
+    uint8_t *sig;
+    uint8_t *n;
+    uint8_t *msg;
 } pufs_rsa_verify_t;
 
-int uid_get(pufs_uid_get_t* arg);
+int uid_get(pufs_uid_get_t *arg);
 
-int key_io(pufs_key_io_t* arg);
-int key_derive(pufs_key_derive_t* arg);
+int key_io(pufs_key_io_t *arg);
+int key_derive(pufs_key_derive_t *arg);
 
-int hash_init(pufs_hash_init_t* arg);
-int hash_update(pufs_hash_update_t* arg);
-int hash_final(pufs_hash_final_t* arg);
+int hash_init(pufs_hash_init_t *arg);
+int hash_update(pufs_hash_update_t *arg);
+int hash_final(pufs_hash_final_t *arg);
 int hash_deinit(void);
 
-int mac_init(pufs_mac_init_t* arg);
-int mac_update(pufs_mac_update_t* arg);
-int mac_final(pufs_mac_final_t* arg);
+int mac_init(pufs_mac_init_t *arg);
+int mac_update(pufs_mac_update_t *arg);
+int mac_final(pufs_mac_final_t *arg);
 int mac_deinit(void);
 
-int skcipher_init(pufs_skcipher_init_t* arg);
-int skcipher_update(pufs_skcipher_update_t* arg);
-int skcipher_final(pufs_skcipher_final_t* arg);
+int skcipher_init(pufs_skcipher_init_t *arg);
+int skcipher_update(pufs_skcipher_update_t *arg);
+int skcipher_final(pufs_skcipher_final_t *arg);
 int skcipher_deinit(void);
 
-int ecc_prk_gen(pufs_ecc_prk_gen_t* arg);
-int ecc_puk_gen(pufs_ecc_puk_gen_t* arg);
-int ecc_puk_verify(pufs_ecc_puk_verify_t* arg);
-int ecc_cdh(pufs_ecc_cdh_t* arg);
-int ecdsa_sign(pufs_ecdsa_sign_t* arg);
-int ecdsa_verify(pufs_ecdsa_verify_t* arg);
-int sm2_sign(pufs_sm2_sign_t* arg);
-int sm2_verify(pufs_sm2_verify_t* arg);
-int sm2_enc(pufs_sm2_enc_t* arg);
-int sm2_dec(pufs_sm2_dec_t* arg);
-int sm2_kex(pufs_sm2_kex_t* arg);
-int rsa_sign(pufs_rsa_sign_t* arg);
-int rsa_verify(pufs_rsa_verify_t* arg);
+int ecc_prk_gen(pufs_ecc_prk_gen_t *arg);
+int ecc_puk_gen(pufs_ecc_puk_gen_t *arg);
+int ecc_puk_verify(pufs_ecc_puk_verify_t *arg);
+int ecc_cdh(pufs_ecc_cdh_t *arg);
+int ecdsa_sign(pufs_ecdsa_sign_t *arg);
+int ecdsa_verify(pufs_ecdsa_verify_t *arg);
+int sm2_sign(pufs_sm2_sign_t *arg);
+int sm2_verify(pufs_sm2_verify_t *arg);
+int sm2_enc(pufs_sm2_enc_t *arg);
+int sm2_dec(pufs_sm2_dec_t *arg);
+int sm2_kex(pufs_sm2_kex_t *arg);
+int rsa_sign(pufs_rsa_sign_t *arg);
+int rsa_verify(pufs_rsa_verify_t *arg);
 
 #endif /*__DRV_PUFS__*/

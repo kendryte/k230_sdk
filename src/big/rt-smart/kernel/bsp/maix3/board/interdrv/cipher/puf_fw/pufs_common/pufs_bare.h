@@ -23,20 +23,24 @@
 #define __PUFS_BARE_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #ifndef BAREMETAL
-#include <errno.h>
 #include <err.h>
+#include <errno.h>
 #include <sys/mman.h>
 #else
-#include <stdlib.h>
 #include <rtthread.h>
-#define err(ret, ...) do { rt_kprintf(__VA_ARGS__); } while (0)
-#define errx(ret, ...) err(ret, __VA_ARGS__)
+#include <stdlib.h>
+#define err(ret, ...)                                                          \
+    do {                                                                       \
+        rt_kprintf(__VA_ARGS__);                                               \
+    } while (0)
+#define errx(ret, ...)                              err(ret, __VA_ARGS__)
 #define mmap(addr, length, prot, flags, fd, offset) (void *)(offset)
-#define munmap(...) 0
+#define munmap(...)                                 0
 #endif /* BAREMETAL */
 
 #ifdef __cplusplus

@@ -23,57 +23,60 @@
 #define __PUFS_SP38D_REGS_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-//----------------------MEMORY MAPPED REGISTER SETTING----------------------//
-extern size_t SP38D_ADDR_START;
-extern size_t SP38D_MAP_SIZE;
+    //----------------------MEMORY MAPPED REGISTER
+    //SETTING----------------------//
+    extern size_t SP38D_ADDR_START;
+    extern size_t SP38D_MAP_SIZE;
 
-//----------------------REGISTER STRUCT-------------------------------------//
+    //----------------------REGISTER
+    //STRUCT-------------------------------------//
 
-struct pufs_sp38d_regs
-{
-    volatile uint32_t version;
-    volatile uint32_t interrupt;
-    volatile uint32_t feature;
-    uint32_t _pad1;
-    volatile uint32_t status;
-    uint32_t _pad2;
-    volatile uint32_t cfg;
-    volatile uint32_t block_num;
-    volatile uint32_t block_num_out;
-};
+    struct pufs_sp38d_regs {
+        volatile uint32_t version;
+        volatile uint32_t interrupt;
+        volatile uint32_t feature;
+        uint32_t _pad1;
+        volatile uint32_t status;
+        uint32_t _pad2;
+        volatile uint32_t cfg;
+        volatile uint32_t block_num;
+        volatile uint32_t block_num_out;
+    };
 
 //----------------------REGISTER ADDRESSES----------------------------------//
-#define SP38D_VERSION_ADDR              (SP38D_ADDR_START+0x00000000)
-#define SP38D_INTRPT_ADDR               (SP38D_ADDR_START+0x00000004)
-#define SP38D_FEATURE_ADDR              (SP38D_ADDR_START+0x00000008)
+#define SP38D_VERSION_ADDR (SP38D_ADDR_START + 0x00000000)
+#define SP38D_INTRPT_ADDR  (SP38D_ADDR_START + 0x00000004)
+#define SP38D_FEATURE_ADDR (SP38D_ADDR_START + 0x00000008)
 //#define RESERVED                      (SP38D_ADDR_START+0x0000000C)
-#define SP38D_STATUS_ADDR               (SP38D_ADDR_START+0x00000010)
+#define SP38D_STATUS_ADDR (SP38D_ADDR_START + 0x00000010)
 //#define RESERVED                      (SP38D_ADDR_START+0x00000014)
-#define SP38D_CFG_ADDR                  (SP38D_ADDR_START+0x00000018)
+#define SP38D_CFG_ADDR (SP38D_ADDR_START + 0x00000018)
 
-//----------------------REGISTER BITS---------------------------------------//
+    //----------------------REGISTER
+    //BITS---------------------------------------//
 
-#define SP38C_CFG_BC_TYPE_BITS          0
-#define SP38C_CFG_GHASH_BITS            2
-#define SP38C_CFG_GCTR_BITS             3
-#define SP38C_CFG_ENCRYPT_BITS          4
-#define SP38C_CFG_REG_IN_BITS           5
-#define SP38C_CFG_REG_OUT_BITS          6
+#define SP38C_CFG_BC_TYPE_BITS 0
+#define SP38C_CFG_GHASH_BITS   2
+#define SP38C_CFG_GCTR_BITS    3
+#define SP38C_CFG_ENCRYPT_BITS 4
+#define SP38C_CFG_REG_IN_BITS  5
+#define SP38C_CFG_REG_OUT_BITS 6
 
 //----------------------REGISTER BIT MASKS----------------------------------//
-#define SP38D_INTRPT_INTRPT_ST_MASK     0x00000001
-#define SP38D_INTRPT_INTRPT_EN_MASK     0x00010000
-#define SP38D_FEATURE_GHASH_MASK        0x00000001
-#define SP38D_FEATURE_GCTR_MASK         0x00000002
-#define SP38D_STATUS_BUSY_MASK          0x00000001
-#define SP38D_STATUS_RESP_MASK          0xfffffffe
-#define SP38D_CFG_BC_TYPE_MASK          0x00000003
-#define SP38D_CFG_GHASH_MASK            0x00000004
-#define SP38D_CFG_GCTR_MASK             0x00000008
-#define SP38D_CFG_ENCRYPT_MASK          0x00000010
+#define SP38D_INTRPT_INTRPT_ST_MASK 0x00000001
+#define SP38D_INTRPT_INTRPT_EN_MASK 0x00010000
+#define SP38D_FEATURE_GHASH_MASK    0x00000001
+#define SP38D_FEATURE_GCTR_MASK     0x00000002
+#define SP38D_STATUS_BUSY_MASK      0x00000001
+#define SP38D_STATUS_RESP_MASK      0xfffffffe
+#define SP38D_CFG_BC_TYPE_MASK      0x00000003
+#define SP38D_CFG_GHASH_MASK        0x00000004
+#define SP38D_CFG_GCTR_MASK         0x00000008
+#define SP38D_CFG_ENCRYPT_MASK      0x00000010
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

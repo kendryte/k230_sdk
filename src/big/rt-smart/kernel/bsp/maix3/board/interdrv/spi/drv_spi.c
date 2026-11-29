@@ -440,7 +440,7 @@ static rt_uint32_t drv_spi_xfer(struct rt_spi_device* device, struct rt_spi_mess
                 return 0;
             }
             add_length = (msg->instruction.size + msg->address.size + msg->dummy_cycles) / 8;
-        } else if (cfg->parent.data_width != 8 || msg->instruction.size || msg->address.size || msg->dummy_cycles) {
+        } else if ((cfg->parent.data_width != 8) && (msg->instruction.size || msg->address.size || msg->dummy_cycles)) {
             LOG_E("For data_width not equal 8, instruction, address, dummy_cycles must be set to zero");
             return 0;
         }

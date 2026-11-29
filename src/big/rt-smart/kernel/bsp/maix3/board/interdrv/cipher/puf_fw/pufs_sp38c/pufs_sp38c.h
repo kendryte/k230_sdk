@@ -23,44 +23,45 @@
 #define __PUFS_SP38C_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #include "pufs_common.h"
 #include "pufs_dma.h"
 #include "pufs_ka.h"
 
-/*****************************************************************************
- * Type definitions
- ****************************************************************************/
-typedef struct pufs_sp38c_context pufs_sp38c_ctx;
+    /*****************************************************************************
+     * Type definitions
+     ****************************************************************************/
+    typedef struct pufs_sp38c_context pufs_sp38c_ctx;
 
-typedef enum {
-    CCM_AAD,
-    CCM_PLAINTEXT,
-} pufs_ccm_data_t;
+    typedef enum {
+        CCM_AAD,
+        CCM_PLAINTEXT,
+    } pufs_ccm_data_t;
 
-/*****************************************************************************
- * API functions
- ****************************************************************************/
-/**
- * @brief Initialize sp38c module
- *
- * @param[in] sp38c_offset  sp38c offset of memory map
- */
-void pufs_sp38c_module_init(uintptr_t sp38c_offset);
-/**
- * @brief Obtain a pointer to SP38C internal context
- *
- * @return A pointer to SP38C internal context, or NULL if error
- */
-pufs_sp38c_ctx* pufs_sp38c_ctx_new(void);
-/**
- * @brief Free a pointer to SP38C internal context
- *
- * @param[in] sp38c_ctx  A pointer to SP38C context.
- */
-void pufs_sp38c_ctx_free(pufs_sp38c_ctx* sp38c_ctx);
+    /*****************************************************************************
+     * API functions
+     ****************************************************************************/
+    /**
+     * @brief Initialize sp38c module
+     *
+     * @param[in] sp38c_offset  sp38c offset of memory map
+     */
+    void pufs_sp38c_module_init(uintptr_t sp38c_offset);
+    /**
+     * @brief Obtain a pointer to SP38C internal context
+     *
+     * @return A pointer to SP38C internal context, or NULL if error
+     */
+    pufs_sp38c_ctx *pufs_sp38c_ctx_new(void);
+    /**
+     * @brief Free a pointer to SP38C internal context
+     *
+     * @param[in] sp38c_ctx  A pointer to SP38C context.
+     */
+    void pufs_sp38c_ctx_free(pufs_sp38c_ctx *sp38c_ctx);
 /**
  * @brief Initialize CCM encryptor
  *
@@ -80,82 +81,77 @@ void pufs_sp38c_ctx_free(pufs_sp38c_ctx* sp38c_ctx);
  *       element, or a memory address according to the \em keytype setting.
  * @warning Set \ref PUFKEY or \ref SHARESEC as \em keytype is not allowed.
  */
-#define pufs_enc_ccm_init(sp38c_ctx, cipher, keytype, keyaddr, keybits, nonce, noncelen, aadlen, inlen, taglen)\
-    _pufs_enc_ccm_init(sp38c_ctx, cipher, keytype, (size_t)keyaddr, keybits, nonce, noncelen, aadlen, inlen, taglen)
-/**
- * @brief CCM encryptor initializer with keyaddr type casting
- *
- * @warning DO NOT call this function directly. Use pufs_enc_ccm_init() instead.
- */
-pufs_status_t _pufs_enc_ccm_init(pufs_sp38c_ctx* sp38c_ctx,
-                                 pufs_cipher_t cipher,
-                                 pufs_key_type_t keytype,
-                                 size_t keyaddr,
-                                 uint32_t keybits,
-                                 const uint8_t* nonce,
-                                 uint32_t noncelen,
-                                 uint64_t aadlen,
-                                 uint64_t inlen,
-                                 uint32_t taglen);
-/**
- * @brief Input data into CCM encryptor
- *
- * @param[in]  sp38c_ctx  SP38C context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[in]  in         Input data.
- * @param[in]  inlen      Input data length in bytes.
- * @return                SUCCESS on success, otherwise an error code.
- *
- * @note Input data may be either AAD or plaintext. Set \rm out to NULL when
- *       input AAD. Complete AAD data must be passed first before the plaintext.
- */
-pufs_status_t pufs_enc_ccm_update(pufs_sp38c_ctx* sp38c_ctx,
-                                  uint8_t* out,
-                                  uint32_t* outlen,
-                                  const uint8_t* in,
-                                  uint32_t inlen);
-/**
- * @brief Input SGDMA descriptors into CCM encryptor
- *
- * @param[in]  sp38c_ctx  SP38C context.
- * @param[in]  data_type  The input data type of descriptors.
- * @param[in]  descs      SGDMA descriptors.
- * @param[in]  descs_len  The length of SGDMA descriptor array.
- * @param[in]  last       set true if there is no more incoming descriptors.
- * @return                SUCCESS on success, otherwise an error code.
- *
- * @note Input data may be either AAD or plaintext.
- *       The data length of each descriptor should be 16 * N bytes except the last one.
- *       For example, the length of descriptor could be 32 + 32 + 7.
- *       However, 5 + 5 + 5 is not allowed.
- */
-pufs_status_t pufs_enc_ccm_sg_append(pufs_sp38c_ctx *sp38c_ctx,
-                                     pufs_ccm_data_t data_type,
-                                     pufs_dma_sg_desc_st *descs,
-                                     uint32_t descs_len,
-                                     bool last);
-/**
- * @brief In SGDMA mode, finalize CCM encryptor
- *
- * @param[in]  sp38c_ctx  SP38C context.
- * @param[out] tag        Output Tag.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_enc_ccm_sg_done(pufs_sp38c_ctx *sp38c_ctx, uint8_t *tag);
-/**
- * @brief Finalize CCM encryptor
- *
- * @param[in]  sp38c_ctx  SP38C context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[out] tag        Output tag.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_enc_ccm_final(pufs_sp38c_ctx* sp38c_ctx,
-                                 uint8_t* out,
-                                 uint32_t* outlen,
-                                 uint8_t* tag);
+#define pufs_enc_ccm_init(sp38c_ctx, cipher, keytype, keyaddr, keybits, nonce, \
+                          noncelen, aadlen, inlen, taglen)                     \
+    _pufs_enc_ccm_init(sp38c_ctx, cipher, keytype, (size_t)keyaddr, keybits,   \
+                       nonce, noncelen, aadlen, inlen, taglen)
+    /**
+     * @brief CCM encryptor initializer with keyaddr type casting
+     *
+     * @warning DO NOT call this function directly. Use pufs_enc_ccm_init()
+     * instead.
+     */
+    pufs_status_t _pufs_enc_ccm_init(pufs_sp38c_ctx *sp38c_ctx,
+                                     pufs_cipher_t cipher,
+                                     pufs_key_type_t keytype, size_t keyaddr,
+                                     uint32_t keybits, const uint8_t *nonce,
+                                     uint32_t noncelen, uint64_t aadlen,
+                                     uint64_t inlen, uint32_t taglen);
+    /**
+     * @brief Input data into CCM encryptor
+     *
+     * @param[in]  sp38c_ctx  SP38C context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[in]  in         Input data.
+     * @param[in]  inlen      Input data length in bytes.
+     * @return                SUCCESS on success, otherwise an error code.
+     *
+     * @note Input data may be either AAD or plaintext. Set \rm out to NULL when
+     *       input AAD. Complete AAD data must be passed first before the
+     * plaintext.
+     */
+    pufs_status_t pufs_enc_ccm_update(pufs_sp38c_ctx *sp38c_ctx, uint8_t *out,
+                                      uint32_t *outlen, const uint8_t *in,
+                                      uint32_t inlen);
+    /**
+     * @brief Input SGDMA descriptors into CCM encryptor
+     *
+     * @param[in]  sp38c_ctx  SP38C context.
+     * @param[in]  data_type  The input data type of descriptors.
+     * @param[in]  descs      SGDMA descriptors.
+     * @param[in]  descs_len  The length of SGDMA descriptor array.
+     * @param[in]  last       set true if there is no more incoming descriptors.
+     * @return                SUCCESS on success, otherwise an error code.
+     *
+     * @note Input data may be either AAD or plaintext.
+     *       The data length of each descriptor should be 16 * N bytes except
+     * the last one. For example, the length of descriptor could be 32 + 32 + 7.
+     *       However, 5 + 5 + 5 is not allowed.
+     */
+    pufs_status_t pufs_enc_ccm_sg_append(pufs_sp38c_ctx *sp38c_ctx,
+                                         pufs_ccm_data_t data_type,
+                                         pufs_dma_sg_desc_st *descs,
+                                         uint32_t descs_len, bool last);
+    /**
+     * @brief In SGDMA mode, finalize CCM encryptor
+     *
+     * @param[in]  sp38c_ctx  SP38C context.
+     * @param[out] tag        Output Tag.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_enc_ccm_sg_done(pufs_sp38c_ctx *sp38c_ctx, uint8_t *tag);
+    /**
+     * @brief Finalize CCM encryptor
+     *
+     * @param[in]  sp38c_ctx  SP38C context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[out] tag        Output tag.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_enc_ccm_final(pufs_sp38c_ctx *sp38c_ctx, uint8_t *out,
+                                     uint32_t *outlen, uint8_t *tag);
 /**
  * @brief Encryption using CCM mode.
  *
@@ -179,29 +175,22 @@ pufs_status_t pufs_enc_ccm_final(pufs_sp38c_ctx* sp38c_ctx,
  *       element, or a memory address according to the \em keytype setting.
  * @warning Set \ref PUFKEY or \ref SHARESEC as \em keytype is not allowed.
  */
-#define pufs_enc_ccm(out, outlen, in, inlen, cipher, keytype, keyaddr, keybits,\
-                     nonce, noncelen, aad, aadlen, tag, taglen)\
-    _pufs_enc_ccm(out, outlen, in, inlen, cipher, keytype, (size_t)keyaddr,\
+#define pufs_enc_ccm(out, outlen, in, inlen, cipher, keytype, keyaddr,         \
+                     keybits, nonce, noncelen, aad, aadlen, tag, taglen)       \
+    _pufs_enc_ccm(out, outlen, in, inlen, cipher, keytype, (size_t)keyaddr,    \
                   keybits, nonce, noncelen, aad, aadlen, tag, taglen)
-/**
- * @brief Encryption using CCM mode with keyaddr type casting.
- *
- * @warning DO NOT call this function directly. Use pufs_enc_ccm() instead.
- */
-pufs_status_t _pufs_enc_ccm(uint8_t* out,
-                            uint32_t* outlen,
-                            const uint8_t* in,
-                            uint32_t inlen,
-                            pufs_cipher_t cipher,
-                            pufs_key_type_t keytype,
-                            size_t keyaddr,
-                            uint32_t keybits,
-                            const uint8_t* nonce,
-                            uint32_t noncelen,
-                            const uint8_t* aad,
-                            uint32_t aadlen,
-                            uint8_t* tag,
-                            uint32_t taglen);
+    /**
+     * @brief Encryption using CCM mode with keyaddr type casting.
+     *
+     * @warning DO NOT call this function directly. Use pufs_enc_ccm() instead.
+     */
+    pufs_status_t _pufs_enc_ccm(uint8_t *out, uint32_t *outlen,
+                                const uint8_t *in, uint32_t inlen,
+                                pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                size_t keyaddr, uint32_t keybits,
+                                const uint8_t *nonce, uint32_t noncelen,
+                                const uint8_t *aad, uint32_t aadlen,
+                                uint8_t *tag, uint32_t taglen);
 /**
  * @brief Initialize CCM decryptor
  *
@@ -221,96 +210,91 @@ pufs_status_t _pufs_enc_ccm(uint8_t* out,
  *       element, or a memory address according to the \em keytype setting.
  * @warning Set \ref PUFKEY or \ref SHARESEC as \em keytype is not allowed.
  */
-#define pufs_dec_ccm_init(sp38c_ctx, cipher, keytype, keyaddr, keybits, nonce, noncelen, aadlen, inlen, taglen)\
-    _pufs_dec_ccm_init(sp38c_ctx, cipher, keytype, (size_t)keyaddr, keybits, nonce, noncelen, aadlen, inlen, taglen)
-/**
- * @brief CCM decryptor initializer with keyaddr type casting
- *
- * @warning DO NOT call this function directly. Use pufs_dec_ccm_init() instead.
- */
-pufs_status_t _pufs_dec_ccm_init(pufs_sp38c_ctx* sp38c_ctx,
-                                 pufs_cipher_t cipher,
-                                 pufs_key_type_t keytype,
-                                 size_t keyaddr,
-                                 uint32_t keybits,
-                                 const uint8_t* nonce,
-                                 uint32_t noncelen,
-                                 uint64_t aadlen,
-                                 uint64_t inlen,
-                                 uint32_t taglen);
-/**
- * @brief Input data into CCM decryptor
- *
- * @param[in]  sp38c_ctx  SP38C context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[in]  in         Input data.
- * @param[in]  inlen      Input data length in bytes.
- * @return                SUCCESS on success, otherwise an error code.
- *
- * @note Input data may be either AAD or plaintext. Set \rm out to NULL when
- *       input AAD. Complete AAD data must be passed first before the plaintext.
- */
-pufs_status_t pufs_dec_ccm_update(pufs_sp38c_ctx* sp38c_ctx,
-                                  uint8_t* out,
-                                  uint32_t* outlen,
-                                  const uint8_t* in,
-                                  uint32_t inlen);
-/**
- * @brief Input SGDMA descriptors into CCM decryptor
- *
- * @param[in]  sp38c_ctx  SP38C context.
- * @param[in]  data_type  The input data type of descriptors.
- * @param[in]  descs      SGDMA descriptors.
- * @param[in]  descs_len  The length of SGDMA descriptor array.
- * @param[in]  last       set true if there is no more incoming descriptors.
- * @return                SUCCESS on success, otherwise an error code.
- *
- * @note Input data may be either AAD or plaintext.
- *       Complete AAD data must be passed first before the plaintext.
- *       The data length of each descriptor should be 16 * N bytes except the last one.
- *       For example, the length of descriptor could be 32 + 32 + 7.
- *       However, 5 + 5 + 5 is not allowed.
- */
-pufs_status_t pufs_dec_ccm_sg_append(pufs_sp38c_ctx *sp38c_ctx,
-                                     pufs_ccm_data_t data_type,
-                                     pufs_dma_sg_desc_st *descs,
-                                     uint32_t descs_len,
-                                     bool last);
-/**
- * @brief In SGDMA mode, finalize CCM decryptor
- *
- * @param[in]  sp38c_ctx  SP38C context.
- * @param[out] tag        Input Tag.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_dec_ccm_sg_done(pufs_sp38c_ctx *sp38c_ctx, const uint8_t *tag);
-/**
- * @brief Finalize CCM decryptor with tag output
- *
- * @param[in]  sp38c_ctx  SP38C context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[out] tag        Output tag.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_dec_ccm_final_tag(pufs_sp38c_ctx *sp38c_ctx,
-                                     uint8_t *out,
-                                     uint32_t *outlen,
-                                     uint8_t *tag);
-/**
- * @brief Finalize CCM decryptor with tag checking
- *
- * @param[in]  sp38c_ctx  SP38C context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[in]  tag        Input tag.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_dec_ccm_final(pufs_sp38c_ctx* sp38c_ctx,
-                                 uint8_t* out,
-                                 uint32_t* outlen,
-                                 const uint8_t* tag);
+#define pufs_dec_ccm_init(sp38c_ctx, cipher, keytype, keyaddr, keybits, nonce, \
+                          noncelen, aadlen, inlen, taglen)                     \
+    _pufs_dec_ccm_init(sp38c_ctx, cipher, keytype, (size_t)keyaddr, keybits,   \
+                       nonce, noncelen, aadlen, inlen, taglen)
+    /**
+     * @brief CCM decryptor initializer with keyaddr type casting
+     *
+     * @warning DO NOT call this function directly. Use pufs_dec_ccm_init()
+     * instead.
+     */
+    pufs_status_t _pufs_dec_ccm_init(pufs_sp38c_ctx *sp38c_ctx,
+                                     pufs_cipher_t cipher,
+                                     pufs_key_type_t keytype, size_t keyaddr,
+                                     uint32_t keybits, const uint8_t *nonce,
+                                     uint32_t noncelen, uint64_t aadlen,
+                                     uint64_t inlen, uint32_t taglen);
+    /**
+     * @brief Input data into CCM decryptor
+     *
+     * @param[in]  sp38c_ctx  SP38C context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[in]  in         Input data.
+     * @param[in]  inlen      Input data length in bytes.
+     * @return                SUCCESS on success, otherwise an error code.
+     *
+     * @note Input data may be either AAD or plaintext. Set \rm out to NULL when
+     *       input AAD. Complete AAD data must be passed first before the
+     * plaintext.
+     */
+    pufs_status_t pufs_dec_ccm_update(pufs_sp38c_ctx *sp38c_ctx, uint8_t *out,
+                                      uint32_t *outlen, const uint8_t *in,
+                                      uint32_t inlen);
+    /**
+     * @brief Input SGDMA descriptors into CCM decryptor
+     *
+     * @param[in]  sp38c_ctx  SP38C context.
+     * @param[in]  data_type  The input data type of descriptors.
+     * @param[in]  descs      SGDMA descriptors.
+     * @param[in]  descs_len  The length of SGDMA descriptor array.
+     * @param[in]  last       set true if there is no more incoming descriptors.
+     * @return                SUCCESS on success, otherwise an error code.
+     *
+     * @note Input data may be either AAD or plaintext.
+     *       Complete AAD data must be passed first before the plaintext.
+     *       The data length of each descriptor should be 16 * N bytes except
+     * the last one. For example, the length of descriptor could be 32 + 32 + 7.
+     *       However, 5 + 5 + 5 is not allowed.
+     */
+    pufs_status_t pufs_dec_ccm_sg_append(pufs_sp38c_ctx *sp38c_ctx,
+                                         pufs_ccm_data_t data_type,
+                                         pufs_dma_sg_desc_st *descs,
+                                         uint32_t descs_len, bool last);
+    /**
+     * @brief In SGDMA mode, finalize CCM decryptor
+     *
+     * @param[in]  sp38c_ctx  SP38C context.
+     * @param[out] tag        Input Tag.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_dec_ccm_sg_done(pufs_sp38c_ctx *sp38c_ctx,
+                                       const uint8_t *tag);
+    /**
+     * @brief Finalize CCM decryptor with tag output
+     *
+     * @param[in]  sp38c_ctx  SP38C context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[out] tag        Output tag.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_dec_ccm_final_tag(pufs_sp38c_ctx *sp38c_ctx,
+                                         uint8_t *out, uint32_t *outlen,
+                                         uint8_t *tag);
+    /**
+     * @brief Finalize CCM decryptor with tag checking
+     *
+     * @param[in]  sp38c_ctx  SP38C context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[in]  tag        Input tag.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_dec_ccm_final(pufs_sp38c_ctx *sp38c_ctx, uint8_t *out,
+                                     uint32_t *outlen, const uint8_t *tag);
 /**
  * @brief Decryption using CCM mode.
  *
@@ -334,40 +318,35 @@ pufs_status_t pufs_dec_ccm_final(pufs_sp38c_ctx* sp38c_ctx,
  *       element, or a memory address according to the \em keytype setting.
  * @warning Set \ref PUFKEY or \ref SHARESEC as \em keytype is not allowed.
  */
-#define pufs_dec_ccm(out, outlen, in, inlen, cipher, keytype, keyaddr, keybits,\
-                     nonce, noncelen, aad, aadlen, tag, taglen)\
-    _pufs_dec_ccm(out, outlen, in, inlen, cipher, keytype, (size_t)keyaddr,\
+#define pufs_dec_ccm(out, outlen, in, inlen, cipher, keytype, keyaddr,         \
+                     keybits, nonce, noncelen, aad, aadlen, tag, taglen)       \
+    _pufs_dec_ccm(out, outlen, in, inlen, cipher, keytype, (size_t)keyaddr,    \
                   keybits, nonce, noncelen, aad, aadlen, tag, taglen)
-/**
- * @brief Decryption using CCM mode with keyaddr type casting.
- *
- * @warning DO NOT call this function directly. Use pufs_dec_ccm() instead.
- */
-pufs_status_t _pufs_dec_ccm(uint8_t* out,
-                            uint32_t* outlen,
-                            const uint8_t* in,
-                            uint32_t inlen,
-                            pufs_cipher_t cipher,
-                            pufs_key_type_t keytype,
-                            size_t keyaddr,
-                            uint32_t keybits,
-                            const uint8_t* nonce,
-                            int noncelen,
-                            const uint8_t* aad,
-                            int aadlen,
-                            const uint8_t* tag,
-                            int taglen);
+    /**
+     * @brief Decryption using CCM mode with keyaddr type casting.
+     *
+     * @warning DO NOT call this function directly. Use pufs_dec_ccm() instead.
+     */
+    pufs_status_t _pufs_dec_ccm(uint8_t *out, uint32_t *outlen,
+                                const uint8_t *in, uint32_t inlen,
+                                pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                size_t keyaddr, uint32_t keybits,
+                                const uint8_t *nonce, int noncelen,
+                                const uint8_t *aad, int aadlen,
+                                const uint8_t *tag, int taglen);
 
-/**
- * @brief A helper function to format the AAD info which is concatenated with the associated data.
- *        Please see A.2.2 Formatting of the Associated Data for more detail.
- *        Check `pufs_aes_ccm_enc_sg_test` and `pufs_aes_ccm_dec_sg_test` test functions to know how to use it.
- *
- * @param[out] buf    output buffer for aad header
- * @param[in]  aadlen the length of original aad data
- * @warning    User MUST call this function to format AAD if user use SGDMA descriptors as input.
- */
-uint32_t pufs_ccm_formatting_aad_header(uint8_t *buf, uint64_t aadlen);
+    /**
+     * @brief A helper function to format the AAD info which is concatenated
+     * with the associated data. Please see A.2.2 Formatting of the Associated
+     * Data for more detail. Check `pufs_aes_ccm_enc_sg_test` and
+     * `pufs_aes_ccm_dec_sg_test` test functions to know how to use it.
+     *
+     * @param[out] buf    output buffer for aad header
+     * @param[in]  aadlen the length of original aad data
+     * @warning    User MUST call this function to format AAD if user use SGDMA
+     * descriptors as input.
+     */
+    uint32_t pufs_ccm_formatting_aad_header(uint8_t *buf, uint64_t aadlen);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

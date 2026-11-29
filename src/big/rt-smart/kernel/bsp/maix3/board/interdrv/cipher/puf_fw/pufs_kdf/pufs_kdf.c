@@ -18,24 +18,24 @@
  * ANY WAY RELATED TO THIS SOFTWARE WILL NOT EXCEED THE AMOUNT OF FEES,
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
+#include "pufs_crypto_internal.h"
+#include "pufs_dma_internal.h"
+#include "pufs_hmac_internal.h"
+#include "pufs_internal.h"
+#include "pufs_ka_internal.h"
+#include "pufs_kdf_internal.h"
+#include "pufs_kdf_regs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "pufs_internal.h"
-#include "pufs_crypto_internal.h"
-#include "pufs_kdf_regs.h"
-#include "pufs_kdf_internal.h"
-#include "pufs_dma_internal.h"
-#include "pufs_hmac_internal.h"
-#include "pufs_ka_internal.h"
 
-struct pufs_kdf_regs* kdf_regs = NULL;
+struct pufs_kdf_regs *kdf_regs = NULL;
 
 /*****************************************************************************
  * Static variables
  ****************************************************************************/
 #define MINFOLEN 1024
-static uint8_t* minfo;
+static uint8_t *minfo;
 
 /*****************************************************************************
  * Static functions
@@ -46,10 +46,10 @@ static uint8_t* minfo;
  * @return SUCCESS if supported, otherwise an error.
  */
 static pufs_status_t pufs_kdf_prf_hash_check(pufs_prf_family_t prf,
-    pufs_hash_t hash)
+                                             pufs_hash_t hash)
 {
     pufs_status_t check;
-    pufs_hmac_ctx hmac_ctx = { .op = HMAC_AVAILABLE };
+    pufs_hmac_ctx hmac_ctx = {.op = HMAC_AVAILABLE};
 
     // check by _init function
     switch (prf) {
@@ -72,7 +72,8 @@ static pufs_status_t pufs_kdf_prf_hash_check(pufs_prf_family_t prf,
  *
  * @return counter configuration legality
  */
-static pufs_status_t pufs_kdf_gen_cnt(struct pufs_kdf_cnt_params* params, uint32_t* cnt)
+static pufs_status_t pufs_kdf_gen_cnt(struct pufs_kdf_cnt_params *params,
+                                      uint32_t *cnt)
 {
     *cnt = 0;
     // Counter mode
@@ -90,7 +91,8 @@ static pufs_status_t pufs_kdf_gen_cnt(struct pufs_kdf_cnt_params* params, uint32
 
     *cnt |= params->position << KDF_CNT_POS_BITS;
 
-    if (params->position == COUNTER_POS_BEFORE_FIXED || params->position == COUNTER_POS_MID)
+    if (params->position == COUNTER_POS_BEFORE_FIXED ||
+        params->position == COUNTER_POS_MID)
         *cnt |= params->order << KDF_CNT_ORD_BITS;
 
     *cnt |= (params->length - 1) << KDF_CNT_LEN_BITS;
@@ -103,7 +105,8 @@ static pufs_status_t pufs_kdf_gen_cnt(struct pufs_kdf_cnt_params* params, uint32
  *
  * @return KDF configuration legality
  */
-static pufs_status_t pufs_kdf_gen_cfg(struct pufs_kdf_cfg_params* params, uint32_t* cfg, uint32_t* ivlen)
+static pufs_status_t pufs_kdf_gen_cfg(struct pufs_kdf_cfg_params *params,
+                                      uint32_t *cfg, uint32_t *ivlen)
 {
     uint32_t val32;
     pufs_status_t check;
@@ -143,9 +146,11 @@ static pufs_status_t pufs_kdf_gen_cfg(struct pufs_kdf_cfg_params* params, uint32
     }
 
     // 2. check KA key slot by key length
-    if ((check = keyslot_check(false, params->keytype, params->keyslot, params->outbits)) != SUCCESS)
+    if ((check = keyslot_check(false, params->keytype, params->keyslot,
+                               params->outbits)) != SUCCESS)
         return check;
-    *cfg |= get_key_slot_idx(params->keytype, params->keyslot) << KDF_CFG_KEY_IDX_TO_BITS;
+    *cfg |= get_key_slot_idx(params->keytype, params->keyslot)
+            << KDF_CFG_KEY_IDX_TO_BITS;
 
     // 3. check prf
     val32 = kdf_regs->feature;
@@ -196,7 +201,8 @@ static pufs_status_t pufs_kdf_gen_cfg(struct pufs_kdf_cfg_params* params, uint32
         if ((val32 & KDF_FEATURE_CMAC_KDF_MASK) == 0)
             return E_UNSUPPORT;
         // TODO: IV length is fixed value for CAVP test vactors.
-        // It may be refactored if we need to support different length in the future.
+        // It may be refactored if we need to support different length in the
+        // future.
         if (params->feedback)
             *ivlen = 16;
         switch (params->zbits) {
@@ -228,17 +234,12 @@ static pufs_status_t pufs_kdf_gen_cfg(struct pufs_kdf_cfg_params* params, uint32
  *
  * @return DMA configuration status
  */
-static pufs_status_t pufs_kdf_cfg_dma(pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    pufs_kdf_md_t md,
-    const uint8_t* salt,
-    uint32_t saltlen,
-    const uint8_t* info,
-    uint32_t infolen,
-    uint32_t cutlen,
-    uint32_t ctrlen,
-    uint8_t* out)
+static pufs_status_t pufs_kdf_cfg_dma(pufs_key_type_t keytype, size_t keyaddr,
+                                      uint32_t keybits, pufs_kdf_md_t md,
+                                      const uint8_t *salt, uint32_t saltlen,
+                                      const uint8_t *info, uint32_t infolen,
+                                      uint32_t cutlen, uint32_t ctrlen,
+                                      uint8_t *out)
 {
     pufs_status_t check;
 
@@ -251,9 +252,8 @@ static pufs_status_t pufs_kdf_cfg_dma(pufs_key_type_t keytype,
         if (keybits > 512)
             return E_OVERFLOW;
     } else if (keytype == SHARESEC) {
-        if ((check = pufs_get_ss_keybits(&keybits,
-                 (pufs_ka_slot_t)keyaddr))
-            != SUCCESS)
+        if ((check = pufs_get_ss_keybits(&keybits, (pufs_ka_slot_t)keyaddr)) !=
+            SUCCESS)
             return check;
     } else {
         if ((check = keyslot_check(true, keytype, keyaddr, keybits)) != SUCCESS)
@@ -293,11 +293,14 @@ static pufs_status_t pufs_kdf_cfg_dma(pufs_key_type_t keytype,
     // DMA key
     if (keytype == SWKEY) {
         memset(pufs_buffer, 0, SW_KEY_MAXLEN);
-        memcpy(pufs_buffer, (const void*)keyaddr, b2B(keybits));
+        memcpy(pufs_buffer, (const void *)keyaddr, b2B(keybits));
         crypto_write_sw_key(pufs_buffer, SW_KEY_MAXLEN);
     }
 
-    dma_write_key_config_0(keytype, (md == METHOD_SM2 ? ALGO_TYPE_SM2ENC : ALGO_TYPE_HKDF), keybits, get_key_slot_idx(keytype, keyaddr));
+    dma_write_key_config_0(keytype,
+                           (md == METHOD_SM2 ? ALGO_TYPE_SM2ENC
+                                             : ALGO_TYPE_HKDF),
+                           keybits, get_key_slot_idx(keytype, keyaddr));
 
     return SUCCESS;
 }
@@ -306,8 +309,10 @@ static pufs_status_t pufs_kdf_cfg_dma(pufs_key_type_t keytype,
  *
  * @return KDF execution status
  */
-static pufs_status_t pufs_kdf_start(uint32_t cfg, uint32_t cnt, uint32_t outbits, uint32_t kcount,
-    const uint8_t* iv, uint32_t ivlen, uint32_t saltlen)
+static pufs_status_t pufs_kdf_start(uint32_t cfg, uint32_t cnt,
+                                    uint32_t outbits, uint32_t kcount,
+                                    const uint8_t *iv, uint32_t ivlen,
+                                    uint32_t saltlen)
 {
     uint32_t val32;
 
@@ -322,8 +327,8 @@ static pufs_status_t pufs_kdf_start(uint32_t cfg, uint32_t cnt, uint32_t outbits
         memset(pufs_buffer, 0, KDF_IV_LEN);
         memcpy(pufs_buffer, iv, ivlen);
         for (int i = 0; i < KDF_IV_LEN; i += 4) {
-            val32 = be2le(*((uint32_t*)(pufs_buffer + i)));
-            *((uint32_t*)(kdf_regs->iv + i)) = val32;
+            val32 = be2le(*((uint32_t *)(pufs_buffer + i)));
+            *((uint32_t *)(kdf_regs->iv + i)) = val32;
         }
     }
 
@@ -356,11 +361,9 @@ static pufs_status_t pufs_kdf_start(uint32_t cfg, uint32_t cnt, uint32_t outbits
 static pufs_status_t _pufs_kdf_base(
     pufs_key_type_t keytype, pufs_ka_slot_t keyslot, uint32_t outbits,
     pufs_kdf_md_t md, pufs_prf_family_t prf, pufs_hash_t hash, uint32_t iter,
-    bool feedback, const uint8_t* iv,
-    uint32_t ctrpos, uint32_t ctrlen,
-    pufs_key_type_t ztype, size_t zaddr, uint32_t zbits,
-    const uint8_t* salt, uint32_t saltlen,
-    const uint8_t* info, uint32_t infolen, uint8_t* out)
+    bool feedback, const uint8_t *iv, uint32_t ctrpos, uint32_t ctrlen,
+    pufs_key_type_t ztype, size_t zaddr, uint32_t zbits, const uint8_t *salt,
+    uint32_t saltlen, const uint8_t *info, uint32_t infolen, uint8_t *out)
 {
     uint32_t cfg, cnt, ivlen, cutlen = 0, cnt_order = 0;
     pufs_status_t check;
@@ -440,37 +443,25 @@ static pufs_status_t _pufs_kdf_base(
 
     // config DMA
     if ((check = pufs_kdf_cfg_dma(ztype, zaddr, zbits, md, salt, saltlen, info,
-             infolen, cutlen, ctrlen, out))
-        != SUCCESS)
+                                  infolen, cutlen, ctrlen, out)) != SUCCESS)
         return check;
 
-    return pufs_kdf_start(cfg, cnt, outbits, iter,
-        (feedback ? iv : NULL), ivlen, B2b(saltlen));
+    return pufs_kdf_start(cfg, cnt, outbits, iter, (feedback ? iv : NULL),
+                          ivlen, B2b(saltlen));
 }
 
 /*****************************************************************************
  * Internal functions
  ****************************************************************************/
 
-pufs_status_t pufs_sm2kdf(
-    pufs_key_type_t keytype,
-    pufs_ka_slot_t keyslot,
-    uint32_t outbits,
-    pufs_key_type_t ztype,
-    size_t zaddr,
-    uint32_t zbits,
-    const uint8_t* info,
-    uint32_t infolen,
-    uint8_t* out)
+pufs_status_t pufs_sm2kdf(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
+                          uint32_t outbits, pufs_key_type_t ztype, size_t zaddr,
+                          uint32_t zbits, const uint8_t *info, uint32_t infolen,
+                          uint8_t *out)
 {
-    return _pufs_kdf_base(
-        keytype, keyslot, outbits,
-        METHOD_SM2, PRF_HASH, SM3, 1,
-        false, NULL,
-        0, 0,
-        ztype, zaddr, zbits,
-        0, 0,
-        info, infolen, out);
+    return _pufs_kdf_base(keytype, keyslot, outbits, METHOD_SM2, PRF_HASH, SM3,
+                          1, false, NULL, 0, 0, ztype, zaddr, zbits, 0, 0, info,
+                          infolen, out);
 }
 
 /*****************************************************************************
@@ -481,61 +472,48 @@ pufs_status_t pufs_sm2kdf(
  */
 void pufs_kdf_module_init(uintptr_t kdf_offset)
 {
-    kdf_regs = (struct pufs_kdf_regs*)(pufs_context.base_addr + kdf_offset);
+    kdf_regs = (struct pufs_kdf_regs *)(pufs_context.base_addr + kdf_offset);
     version_check(KDF_VERSION, kdf_regs->version);
     LOG_INFO("%s", "KDF module is initialized");
 }
 /**
  * _pufs_kdf()
  */
-pufs_status_t _pufs_kdf(
-    pufs_key_type_t keytype, pufs_ka_slot_t keyslot, uint32_t outbits,
-    pufs_prf_family_t prf, pufs_hash_t hash, bool feedback, const uint8_t* iv,
-    uint32_t ctrpos, uint32_t ctrlen, pufs_key_type_t ztype, size_t zaddr,
-    uint32_t zbits, const uint8_t* salt, uint32_t saltlen, const uint8_t* info,
-    uint32_t infolen)
+pufs_status_t _pufs_kdf(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
+                        uint32_t outbits, pufs_prf_family_t prf,
+                        pufs_hash_t hash, bool feedback, const uint8_t *iv,
+                        uint32_t ctrpos, uint32_t ctrlen, pufs_key_type_t ztype,
+                        size_t zaddr, uint32_t zbits, const uint8_t *salt,
+                        uint32_t saltlen, const uint8_t *info, uint32_t infolen)
 {
-    return _pufs_kdf_base(
-        keytype, keyslot, outbits,
-        METHOD_KBKDF_EXPAND_EXTRACT, prf, hash, 1,
-        feedback, iv,
-        ctrpos, ctrlen,
-        ztype, zaddr, zbits,
-        salt, saltlen,
-        info, infolen, NULL);
+    return _pufs_kdf_base(keytype, keyslot, outbits,
+                          METHOD_KBKDF_EXPAND_EXTRACT, prf, hash, 1, feedback,
+                          iv, ctrpos, ctrlen, ztype, zaddr, zbits, salt,
+                          saltlen, info, infolen, NULL);
 }
 /**
  * _pufs_key_expansion()
  */
-pufs_status_t _pufs_key_expansion(
-    pufs_key_type_t keytype, pufs_ka_slot_t keyslot, uint32_t outbits, pufs_prf_family_t prf,
-    pufs_hash_t hash, bool feedback, const uint8_t* iv, uint32_t ctrpos,
-    uint32_t ctrlen, pufs_key_type_t kdktype, size_t kdkaddr, uint32_t kdkbits,
-    const uint8_t* info, uint32_t infolen)
+pufs_status_t
+_pufs_key_expansion(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
+                    uint32_t outbits, pufs_prf_family_t prf, pufs_hash_t hash,
+                    bool feedback, const uint8_t *iv, uint32_t ctrpos,
+                    uint32_t ctrlen, pufs_key_type_t kdktype, size_t kdkaddr,
+                    uint32_t kdkbits, const uint8_t *info, uint32_t infolen)
 {
-    return _pufs_kdf_base(
-        keytype, keyslot, outbits,
-        METHOD_KBKDF_EXPAND, prf, hash, 1,
-        feedback, iv,
-        ctrpos, ctrlen,
-        kdktype, kdkaddr, kdkbits,
-        NULL, 0,
-        info, infolen, NULL);
+    return _pufs_kdf_base(keytype, keyslot, outbits, METHOD_KBKDF_EXPAND, prf,
+                          hash, 1, feedback, iv, ctrpos, ctrlen, kdktype,
+                          kdkaddr, kdkbits, NULL, 0, info, infolen, NULL);
 }
 /**
  * _pufs_pbkdf()
  */
-pufs_status_t _pufs_pbkdf(pufs_key_type_t keytype,
-    pufs_ka_slot_t keyslot,
-    uint32_t outbits,
-    pufs_prf_family_t prf,
-    pufs_hash_t hash,
-    uint32_t iter,
-    pufs_key_type_t salttype,
-    size_t saltaddr,
-    uint32_t saltbits,
-    const uint8_t* pass,
-    uint32_t passlen)
+pufs_status_t _pufs_pbkdf(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
+                          uint32_t outbits, pufs_prf_family_t prf,
+                          pufs_hash_t hash, uint32_t iter,
+                          pufs_key_type_t salttype, size_t saltaddr,
+                          uint32_t saltbits, const uint8_t *pass,
+                          uint32_t passlen)
 {
     // It only supports HMAC PRF in this version(0x484B4400).
     if (prf != PRF_HMAC)
@@ -544,31 +522,21 @@ pufs_status_t _pufs_pbkdf(pufs_key_type_t keytype,
     if (saltbits == 0 || pass == NULL || passlen == 0)
         return E_INVALID;
 
-    return _pufs_kdf_base(
-        keytype, keyslot, outbits,
-        METHOD_PBKDF, prf, hash, iter,
-        false, NULL,
-        0, 4,
-        salttype, saltaddr, saltbits,
-        pass, passlen,
-        NULL, 0, NULL);
+    return _pufs_kdf_base(keytype, keyslot, outbits, METHOD_PBKDF, prf, hash,
+                          iter, false, NULL, 0, 4, salttype, saltaddr, saltbits,
+                          pass, passlen, NULL, 0, NULL);
 }
 
-pufs_status_t pufs_kdf_base(
-    pufs_key_type_t keytype, pufs_ka_slot_t keyslot, uint32_t outbits,
-    pufs_kdf_md_t md, pufs_prf_family_t prf, pufs_hash_t hash, uint32_t iter,
-    bool feedback, const uint8_t* iv,
-    uint32_t ctrpos, uint32_t ctrlen,
-    pufs_key_type_t ztype, size_t zaddr, uint32_t zbits,
-    const uint8_t* salt, uint32_t saltlen,
-    const uint8_t* info, uint32_t infolen, uint8_t* out)
+pufs_status_t pufs_kdf_base(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
+                            uint32_t outbits, pufs_kdf_md_t md,
+                            pufs_prf_family_t prf, pufs_hash_t hash,
+                            uint32_t iter, bool feedback, const uint8_t *iv,
+                            uint32_t ctrpos, uint32_t ctrlen,
+                            pufs_key_type_t ztype, size_t zaddr, uint32_t zbits,
+                            const uint8_t *salt, uint32_t saltlen,
+                            const uint8_t *info, uint32_t infolen, uint8_t *out)
 {
-    return _pufs_kdf_base(
-        keytype, keyslot, outbits,
-        md, prf, hash, iter,
-        feedback, iv,
-        ctrpos, ctrlen,
-        ztype, zaddr, zbits,
-        salt, saltlen,
-        info, infolen, out);
+    return _pufs_kdf_base(keytype, keyslot, outbits, md, prf, hash, iter,
+                          feedback, iv, ctrpos, ctrlen, ztype, zaddr, zbits,
+                          salt, saltlen, info, infolen, out);
 }

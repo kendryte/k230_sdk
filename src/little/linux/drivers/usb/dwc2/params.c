@@ -230,7 +230,7 @@ static void dwc2_set_k230_otg_params(struct dwc2_hsotg *hsotg)
 	p->host_rx_fifo_size = 1024;
 	p->host_nperio_tx_fifo_size = 512;
 	p->host_perio_tx_fifo_size = 1024;
-	p->ahbcfg = GAHBCFG_HBSTLEN_INCR16 <<
+	p->ahbcfg = GAHBCFG_HBSTLEN_INCR <<
 		GAHBCFG_HBSTLEN_SHIFT;
     hsotg->kendryte_phy_init = k230_otg_phy_init;
 }

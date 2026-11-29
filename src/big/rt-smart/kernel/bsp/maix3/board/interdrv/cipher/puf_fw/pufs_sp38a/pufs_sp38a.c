@@ -19,15 +19,15 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
+#include "pufs_dma_internal.h"
+#include "pufs_internal.h"
+#include "pufs_ka_internal.h"
+#include "pufs_sp38a_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "pufs_internal.h"
-#include "pufs_sp38a_internal.h"
-#include "pufs_ka_internal.h"
-#include "pufs_dma_internal.h"
 
-struct pufs_sp38a_regs* sp38a_regs = NULL;
+struct pufs_sp38a_regs *sp38a_regs = NULL;
 
 /*****************************************************************************
  * Static variables
@@ -36,7 +36,9 @@ struct pufs_sp38a_regs* sp38a_regs = NULL;
 /*****************************************************************************
  * Static functions
  ****************************************************************************/
-static bool sp38a_check_sgdma_descriptors(sp38a_op op, pufs_dma_sg_desc_st* descs, uint32_t descs_len)
+static bool sp38a_check_sgdma_descriptors(sp38a_op op,
+                                          pufs_dma_sg_desc_st *descs,
+                                          uint32_t descs_len)
 {
     for (uint32_t i = 0; i < descs_len; i++) {
         switch (op) {
@@ -70,7 +72,7 @@ static bool sp38a_check_sgdma_descriptors(sp38a_op op, pufs_dma_sg_desc_st* desc
     return true;
 }
 
-static pufs_status_t sp38a_get_cfg(pufs_sp38a_ctx* sp38a_ctx, uint32_t* cfg)
+static pufs_status_t sp38a_get_cfg(pufs_sp38a_ctx *sp38a_ctx, uint32_t *cfg)
 {
     switch (sp38a_ctx->cipher) {
     case AES:
@@ -154,15 +156,11 @@ static pufs_status_t sp38a_get_cfg(pufs_sp38a_ctx* sp38a_ctx, uint32_t* cfg)
  * @param[in] option     The additional control of mode for CBC/CTR modes.
  * @return               SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t sp38a_ctx_init(sp38a_op op,
-    pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    bool encrypt,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv,
-    int option)
+static pufs_status_t sp38a_ctx_init(sp38a_op op, pufs_sp38a_ctx *sp38a_ctx,
+                                    pufs_cipher_t cipher, bool encrypt,
+                                    pufs_key_type_t keytype, size_t keyaddr,
+                                    uint32_t keybits, const uint8_t *iv,
+                                    int option)
 {
     uint32_t val32;
     pufs_status_t check;
@@ -177,11 +175,14 @@ static pufs_status_t sp38a_ctx_init(sp38a_op op,
         return check;
 
     // check key settings for block cipher
-    if ((keytype != SWKEY) && ((check = keyslot_check(true, keytype, (uint32_t)keyaddr, keybits)) != SUCCESS))
+    if ((keytype != SWKEY) &&
+        ((check = keyslot_check(true, keytype, (uint32_t)keyaddr, keybits)) !=
+         SUCCESS))
         return check;
     // check if the mode of operation is supported
     val32 = sp38a_regs->feature;
-    if (((encrypt == true) && ((val32 & SP38A_FEATURE_ENC_MASK) == 0)) || ((encrypt == false) && ((val32 & SP38A_FEATURE_DEC_MASK) == 0)))
+    if (((encrypt == true) && ((val32 & SP38A_FEATURE_ENC_MASK) == 0)) ||
+        ((encrypt == false) && ((val32 & SP38A_FEATURE_DEC_MASK) == 0)))
         return E_UNSUPPORT;
     switch (op) {
     case SP38A_ECB_CLR:
@@ -197,7 +198,10 @@ static pufs_status_t sp38a_ctx_init(sp38a_op op,
             return E_UNSUPPORT;
         break;
     case SP38A_CBC_CLR:
-        if (((option == 0) && ((val32 & SP38A_FEATURE_CBC_CLR_MASK) == 0)) || ((option == 1) && ((val32 & SP38A_FEATURE_CBC_CS1_MASK) == 0)) || ((option == 2) && ((val32 & SP38A_FEATURE_CBC_CS2_MASK) == 0)) || ((option == 3) && ((val32 & SP38A_FEATURE_CBC_CS3_MASK) == 0)))
+        if (((option == 0) && ((val32 & SP38A_FEATURE_CBC_CLR_MASK) == 0)) ||
+            ((option == 1) && ((val32 & SP38A_FEATURE_CBC_CS1_MASK) == 0)) ||
+            ((option == 2) && ((val32 & SP38A_FEATURE_CBC_CS2_MASK) == 0)) ||
+            ((option == 3) && ((val32 & SP38A_FEATURE_CBC_CS3_MASK) == 0)))
             return E_UNSUPPORT;
         break;
     case SP38A_CTR_128:
@@ -229,7 +233,7 @@ static pufs_status_t sp38a_ctx_init(sp38a_op op,
     if (keytype != SWKEY)
         sp38a_ctx->keyslot = (uint32_t)keyaddr;
     else
-        memcpy(sp38a_ctx->key, (const void*)keyaddr, b2B(keybits));
+        memcpy(sp38a_ctx->key, (const void *)keyaddr, b2B(keybits));
 
     // set mode of operation, and the minimum length of the last input
     if (op == SP38A_ECB_CLR) {
@@ -282,7 +286,7 @@ static pufs_status_t sp38a_ctx_init(sp38a_op op,
  * @param[in] sp38a_ctx  SP38A context.
  * @return               SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t sp38a_prepare(pufs_sp38a_ctx* sp38a_ctx)
+static pufs_status_t sp38a_prepare(pufs_sp38a_ctx *sp38a_ctx)
 {
     uint32_t val32;
     pufs_status_t check;
@@ -290,10 +294,10 @@ static pufs_status_t sp38a_prepare(pufs_sp38a_ctx* sp38a_ctx)
     if (sp38a_ctx->keytype == SWKEY)
         crypto_write_sw_key(sp38a_ctx->key, SW_KEY_MAXLEN);
 
-    dma_write_key_config_0(sp38a_ctx->keytype,
-        ALGO_TYPE_SP38A,
-        sp38a_ctx->keybits,
-        get_key_slot_idx(sp38a_ctx->keytype, sp38a_ctx->keyslot));
+    dma_write_key_config_0(sp38a_ctx->keytype, ALGO_TYPE_SP38A,
+                           sp38a_ctx->keybits,
+                           get_key_slot_idx(sp38a_ctx->keytype,
+                                            sp38a_ctx->keyslot));
 
     crypto_write_iv(sp38a_ctx->iv, BC_BLOCK_SIZE);
 
@@ -310,7 +314,7 @@ static pufs_status_t sp38a_prepare(pufs_sp38a_ctx* sp38a_ctx)
  * @param[in] sp38a_ctx  SP38A context.
  * @return               SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t sp38a_postproc(pufs_sp38a_ctx* sp38a_ctx)
+static pufs_status_t sp38a_postproc(pufs_sp38a_ctx *sp38a_ctx)
 {
     crypto_read_iv(sp38a_ctx->iv, BC_BLOCK_SIZE);
     return SUCCESS;
@@ -328,12 +332,10 @@ static pufs_status_t sp38a_postproc(pufs_sp38a_ctx* sp38a_ctx)
  * @param[in]  last       True if the input for this operation ends
  * @return                SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t ___sp38a_ctx_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* outbuf,
-    uint32_t* outlen,
-    const uint8_t* inbuf,
-    uint32_t inlen,
-    bool last)
+static pufs_status_t ___sp38a_ctx_update(pufs_sp38a_ctx *sp38a_ctx,
+                                         uint8_t *outbuf, uint32_t *outlen,
+                                         const uint8_t *inbuf, uint32_t inlen,
+                                         bool last)
 {
     uint32_t val32;
     pufs_status_t check;
@@ -346,7 +348,8 @@ static pufs_status_t ___sp38a_ctx_update(pufs_sp38a_ctx* sp38a_ctx,
         return E_BUSY;
 
     dma_write_config_0(false, false, false);
-    dma_write_data_block_config(sp38a_ctx->start ? false : true, last, true, true, 0);
+    dma_write_data_block_config(sp38a_ctx->start ? false : true, last, true,
+                                true, 0);
 
     if ((check = sp38a_prepare(sp38a_ctx)) != SUCCESS)
         return check;
@@ -379,12 +382,10 @@ static pufs_status_t ___sp38a_ctx_update(pufs_sp38a_ctx* sp38a_ctx,
 
     return SUCCESS;
 }
-static pufs_status_t __sp38a_ctx_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* outbuf,
-    uint32_t* outlen,
-    const uint8_t* inbuf,
-    uint32_t inlen,
-    bool last)
+static pufs_status_t __sp38a_ctx_update(pufs_sp38a_ctx *sp38a_ctx,
+                                        uint8_t *outbuf, uint32_t *outlen,
+                                        const uint8_t *inbuf, uint32_t inlen,
+                                        bool last)
 {
     pufs_status_t ret;
     uint32_t len, total_len = 0;
@@ -446,20 +447,21 @@ static bool check_sp38a_op(sp38a_op opf, sp38a_op opctx)
 
     return false;
 }
-static pufs_status_t sp38a_ctx_sg_append(sp38a_op op,
-    pufs_sp38a_ctx* sp38a_ctx,
-    bool encrypt,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+static pufs_status_t sp38a_ctx_sg_append(sp38a_op op, pufs_sp38a_ctx *sp38a_ctx,
+                                         bool encrypt,
+                                         pufs_dma_sg_desc_st *descs,
+                                         uint32_t descs_len, bool last)
 {
     uint32_t sp38a_cfg;
     pufs_status_t check;
-    pufs_dma_sg_internal_desc_st* desc;
-    pufs_dma_dsc_attr_st* attr;
-    pufs_dma_sg_desc_opts_st opts = { .offset = 0x0, .done_interrupt = false, .done_pause = false };
+    pufs_dma_sg_internal_desc_st *desc;
+    pufs_dma_dsc_attr_st *attr;
+    pufs_dma_sg_desc_opts_st opts = {.offset = 0x0,
+                                     .done_interrupt = false,
+                                     .done_pause = false};
 
-    if ((check_sp38a_op(op, sp38a_ctx->op) == false) || (sp38a_ctx->encrypt != encrypt))
+    if ((check_sp38a_op(op, sp38a_ctx->op) == false) ||
+        (sp38a_ctx->encrypt != encrypt))
         return E_UNAVAIL;
 
     if (sp38a_check_sgdma_descriptors(op, descs, descs_len) == false)
@@ -469,7 +471,8 @@ static pufs_status_t sp38a_ctx_sg_append(sp38a_op op,
         sp38a_ctx->crypto_io_ctx = crypto_new_crypto_io_ctx();
 
         if (sp38a_ctx->keytype == SWKEY)
-            crypto_io_write_sw_key(sp38a_ctx->crypto_io_ctx, sp38a_ctx->key, SW_KEY_MAXLEN);
+            crypto_io_write_sw_key(sp38a_ctx->crypto_io_ctx, sp38a_ctx->key,
+                                   SW_KEY_MAXLEN);
     }
 
     crypto_io_write_iv(sp38a_ctx->crypto_io_ctx, sp38a_ctx->iv, BC_BLOCK_SIZE);
@@ -493,11 +496,13 @@ static pufs_status_t sp38a_ctx_sg_append(sp38a_op op,
         else
             opts.tail = false;
 
-        dma_sg_desc_write_addr(desc, descs[index].write_addr, descs[index].read_addr, descs[index].length);
+        dma_sg_desc_write_addr(desc, descs[index].write_addr,
+                               descs[index].read_addr, descs[index].length);
         dma_sg_desc_write_dsc_config(desc, attr, &opts);
-        dma_sg_desc_write_key_config(desc, sp38a_ctx->keytype,
-            ALGO_TYPE_SP38A, sp38a_ctx->keybits,
-            get_key_slot_idx(sp38a_ctx->keytype, sp38a_ctx->keyslot));
+        dma_sg_desc_write_key_config(desc, sp38a_ctx->keytype, ALGO_TYPE_SP38A,
+                                     sp38a_ctx->keybits,
+                                     get_key_slot_idx(sp38a_ctx->keytype,
+                                                      sp38a_ctx->keyslot));
         dma_sg_desc_write_crypto_config(desc, sp38a_cfg, 0x0);
 
         dma_sg_desc_append_to_list(desc);
@@ -511,11 +516,11 @@ static pufs_status_t sp38a_ctx_sg_append(sp38a_op op,
 
     return SUCCESS;
 }
-static pufs_status_t sp38a_ctx_sg_done(sp38a_op op,
-    pufs_sp38a_ctx* sp38a_ctx,
-    bool encrypt)
+static pufs_status_t sp38a_ctx_sg_done(sp38a_op op, pufs_sp38a_ctx *sp38a_ctx,
+                                       bool encrypt)
 {
-    if ((check_sp38a_op(op, sp38a_ctx->op) == false) || (sp38a_ctx->encrypt != encrypt))
+    if ((check_sp38a_op(op, sp38a_ctx->op) == false) ||
+        (sp38a_ctx->encrypt != encrypt))
         return E_UNAVAIL;
 
     crypto_free_crypto_io_ctx(sp38a_ctx->crypto_io_ctx);
@@ -530,16 +535,14 @@ static pufs_status_t sp38a_ctx_sg_done(sp38a_op op,
  * @see __sp38a_ctx_update().
  * @return SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t sp38a_ctx_update(sp38a_op op,
-    pufs_sp38a_ctx* sp38a_ctx,
-    bool encrypt,
-    uint8_t* outbuf,
-    uint32_t* outlen,
-    const uint8_t* inbuf,
-    uint32_t inlen)
+static pufs_status_t sp38a_ctx_update(sp38a_op op, pufs_sp38a_ctx *sp38a_ctx,
+                                      bool encrypt, uint8_t *outbuf,
+                                      uint32_t *outlen, const uint8_t *inbuf,
+                                      uint32_t inlen)
 {
     // check sp38a_ctx is owned by this operation (mode of operation/encrypt)
-    if ((check_sp38a_op(op, sp38a_ctx->op) == false) || (sp38a_ctx->encrypt != encrypt))
+    if ((check_sp38a_op(op, sp38a_ctx->op) == false) ||
+        (sp38a_ctx->encrypt != encrypt))
         return E_UNAVAIL;
     // continue if msg is NULL or msglen is zero
     *outlen = 0;
@@ -549,16 +552,16 @@ static pufs_status_t sp38a_ctx_update(sp38a_op op,
     pufs_status_t check = SUCCESS;
     uint32_t seglen = 0;
     blsegs segs = segment(sp38a_ctx->buff, sp38a_ctx->buflen, inbuf, inlen,
-        BC_BLOCK_SIZE, sp38a_ctx->minlen);
+                          BC_BLOCK_SIZE, sp38a_ctx->minlen);
     sp38a_ctx->buflen = 0;
 
     for (uint32_t i = 0; i < segs.nsegs; i++) {
         if (segs.seg[i].process) // process
         {
-            if ((check = __sp38a_ctx_update(sp38a_ctx, outbuf + *outlen, &seglen,
-                     segs.seg[i].addr, segs.seg[i].len,
-                     false))
-                != SUCCESS) {
+            if ((check = __sp38a_ctx_update(sp38a_ctx, outbuf + *outlen,
+                                            &seglen, segs.seg[i].addr,
+                                            segs.seg[i].len, false)) !=
+                SUCCESS) {
                 // release sp38a context
                 sp38a_ctx->op = SP38A_AVAILABLE;
                 return check;
@@ -566,12 +569,17 @@ static pufs_status_t sp38a_ctx_update(sp38a_op op,
             *outlen += seglen;
         } else // keep in the internal buffer
         {
-            if ((segs.seg[i].addr == sp38a_ctx->buff) && (sp38a_ctx->buflen == 0)) { // skip copy what already in the right place
+            if ((segs.seg[i].addr == sp38a_ctx->buff) &&
+                (sp38a_ctx->buflen ==
+                 0)) { // skip copy what already in the right place
                 sp38a_ctx->buflen += segs.seg[i].len;
             } else // copy into the buffer
             {
-                if (lwp_get_from_user(sp38a_ctx->buff + sp38a_ctx->buflen, (void*)segs.seg[i].addr, segs.seg[i].len) == 0)
-                    memcpy(sp38a_ctx->buff + sp38a_ctx->buflen, segs.seg[i].addr, segs.seg[i].len);
+                if (lwp_get_from_user(sp38a_ctx->buff + sp38a_ctx->buflen,
+                                      (void *)segs.seg[i].addr,
+                                      segs.seg[i].len) == 0)
+                    memcpy(sp38a_ctx->buff + sp38a_ctx->buflen,
+                           segs.seg[i].addr, segs.seg[i].len);
                 sp38a_ctx->buflen += segs.seg[i].len;
             }
         }
@@ -586,16 +594,15 @@ static pufs_status_t sp38a_ctx_update(sp38a_op op,
  * @see __sp38a_ctx_update().
  * @return SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t sp38a_ctx_final(sp38a_op op,
-    pufs_sp38a_ctx* sp38a_ctx,
-    bool encrypt,
-    uint8_t* outbuf,
-    uint32_t* outlen)
+static pufs_status_t sp38a_ctx_final(sp38a_op op, pufs_sp38a_ctx *sp38a_ctx,
+                                     bool encrypt, uint8_t *outbuf,
+                                     uint32_t *outlen)
 {
     pufs_status_t check = SUCCESS;
 
     // check sp38a_ctx is owned by this operation (mode of operation/encrypt)
-    if ((check_sp38a_op(op, sp38a_ctx->op) == false) || (sp38a_ctx->encrypt != encrypt))
+    if ((check_sp38a_op(op, sp38a_ctx->op) == false) ||
+        (sp38a_ctx->encrypt != encrypt))
         return E_UNAVAIL;
 
     // in final call, it must be minimum-length bytes depending on modes to
@@ -604,7 +611,7 @@ static pufs_status_t sp38a_ctx_final(sp38a_op op,
         check = E_INVALID;
     else
         check = __sp38a_ctx_update(sp38a_ctx, outbuf, outlen, sp38a_ctx->buff,
-            sp38a_ctx->buflen, true);
+                                   sp38a_ctx->buflen, true);
 
     // release sp38a context
     sp38a_ctx->op = SP38A_AVAILABLE;
@@ -617,14 +624,14 @@ static pufs_status_t sp38a_ctx_final(sp38a_op op,
 /**
  * pufs_gdle_sp38a_prepare()
  */
-pufs_status_t pufs_gdle_sp38a_prepare(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_gdle_sp38a_prepare(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_prepare(sp38a_ctx);
 }
 /**
  * pufs_gdle_sp38a_postproc()
  */
-pufs_status_t pufs_gdle_sp38a_postproc(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_gdle_sp38a_postproc(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_postproc(sp38a_ctx);
 }
@@ -634,16 +641,17 @@ pufs_status_t pufs_gdle_sp38a_postproc(pufs_sp38a_ctx* sp38a_ctx)
  ****************************************************************************/
 void pufs_sp38a_module_init(uint32_t sp38a_offset)
 {
-    sp38a_regs = (struct pufs_sp38a_regs*)(pufs_context.base_addr + sp38a_offset);
+    sp38a_regs =
+        (struct pufs_sp38a_regs *)(pufs_context.base_addr + sp38a_offset);
     version_check(SP38A_VERSION, sp38a_regs->version);
     LOG_INFO("%s", "SP38A module is initialized");
 }
 /**
  * pufs_sp38a_ctx_new()
  */
-pufs_sp38a_ctx* pufs_sp38a_ctx_new(void)
+pufs_sp38a_ctx *pufs_sp38a_ctx_new(void)
 {
-    pufs_sp38a_ctx* ret;
+    pufs_sp38a_ctx *ret;
 
     ret = malloc(sizeof(pufs_sp38a_ctx));
     if (ret != NULL) {
@@ -656,7 +664,7 @@ pufs_sp38a_ctx* pufs_sp38a_ctx_new(void)
 /**
  * pufs_sp38a_ctx_free()
  */
-void pufs_sp38a_ctx_free(pufs_sp38a_ctx* sp38a_ctx)
+void pufs_sp38a_ctx_free(pufs_sp38a_ctx *sp38a_ctx)
 {
     if (sp38a_ctx != NULL) {
         memset(sp38a_ctx, 0, sizeof(pufs_sp38a_ctx));
@@ -667,70 +675,58 @@ void pufs_sp38a_ctx_free(pufs_sp38a_ctx* sp38a_ctx)
 /**
  * _pufs_enc_ecb()
  */
-pufs_status_t _pufs_enc_ecb_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+pufs_status_t _pufs_enc_ecb_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits)
 {
     return sp38a_ctx_init(SP38A_ECB_CLR, sp38a_ctx, cipher, true, keytype,
-        keyaddr, keybits, NULL, 0);
+                          keyaddr, keybits, NULL, 0);
 }
-pufs_status_t pufs_enc_ecb_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_enc_ecb_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
-    return sp38a_ctx_update(SP38A_ECB_CLR, sp38a_ctx, true,
-        out, outlen, in, inlen);
+    return sp38a_ctx_update(SP38A_ECB_CLR, sp38a_ctx, true, out, outlen, in,
+                            inlen);
 }
-pufs_status_t pufs_enc_ecb_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_enc_ecb_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_ECB_CLR, sp38a_ctx, true, descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_ECB_CLR, sp38a_ctx, true, descs, descs_len,
+                               last);
 }
 
-pufs_status_t pufs_enc_ecb_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_enc_ecb_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_ECB_CLR, sp38a_ctx, true);
 }
 
-pufs_status_t pufs_enc_ecb_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_enc_ecb_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_ECB_CLR, sp38a_ctx, true, out, outlen);
 }
-pufs_status_t _pufs_enc_ecb(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+pufs_status_t _pufs_enc_ecb(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
-    if ((check = _pufs_enc_ecb_init(&sp38a_ctx, cipher, keytype,
-             keyaddr, keybits))
-        != SUCCESS)
+    if ((check = _pufs_enc_ecb_init(&sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits)) != SUCCESS)
         return check;
-    if ((check = pufs_enc_ecb_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_enc_ecb_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_enc_ecb_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_enc_ecb_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;
@@ -738,68 +734,56 @@ pufs_status_t _pufs_enc_ecb(uint8_t* out,
 /**
  * _pufs_dec_ecb()
  */
-pufs_status_t _pufs_dec_ecb_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+pufs_status_t _pufs_dec_ecb_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits)
 {
     return sp38a_ctx_init(SP38A_ECB_CLR, sp38a_ctx, cipher, false, keytype,
-        keyaddr, keybits, NULL, 0);
+                          keyaddr, keybits, NULL, 0);
 }
-pufs_status_t pufs_dec_ecb_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_dec_ecb_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
-    return sp38a_ctx_update(SP38A_ECB_CLR, sp38a_ctx, false,
-        out, outlen, in, inlen);
+    return sp38a_ctx_update(SP38A_ECB_CLR, sp38a_ctx, false, out, outlen, in,
+                            inlen);
 }
-pufs_status_t pufs_dec_ecb_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_dec_ecb_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_ECB_CLR, sp38a_ctx, false, descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_ECB_CLR, sp38a_ctx, false, descs,
+                               descs_len, last);
 }
-pufs_status_t pufs_dec_ecb_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_dec_ecb_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_ECB_CLR, sp38a_ctx, false);
 }
-pufs_status_t pufs_dec_ecb_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_dec_ecb_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_ECB_CLR, sp38a_ctx, false, out, outlen);
 }
-pufs_status_t _pufs_dec_ecb(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+pufs_status_t _pufs_dec_ecb(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
-    if ((check = _pufs_dec_ecb_init(&sp38a_ctx, cipher, keytype,
-             keyaddr, keybits))
-        != SUCCESS)
+    if ((check = _pufs_dec_ecb_init(&sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits)) != SUCCESS)
         return check;
-    if ((check = pufs_dec_ecb_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_dec_ecb_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_dec_ecb_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_dec_ecb_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;
@@ -807,71 +791,57 @@ pufs_status_t _pufs_dec_ecb(uint8_t* out,
 /**
  * _pufs_enc_cfb()
  */
-pufs_status_t _pufs_enc_cfb_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv)
+pufs_status_t _pufs_enc_cfb_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *iv)
 {
     return sp38a_ctx_init(SP38A_CFB_CLR, sp38a_ctx, cipher, true, keytype,
-        keyaddr, keybits, iv, 0);
+                          keyaddr, keybits, iv, 0);
 }
-pufs_status_t pufs_enc_cfb_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_enc_cfb_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
-    return sp38a_ctx_update(SP38A_CFB_CLR, sp38a_ctx, true,
-        out, outlen, in, inlen);
+    return sp38a_ctx_update(SP38A_CFB_CLR, sp38a_ctx, true, out, outlen, in,
+                            inlen);
 }
-pufs_status_t pufs_enc_cfb_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_enc_cfb_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_CFB_CLR, sp38a_ctx, true,
-        descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_CFB_CLR, sp38a_ctx, true, descs, descs_len,
+                               last);
 }
-pufs_status_t pufs_enc_cfb_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_enc_cfb_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_CFB_CLR, sp38a_ctx, true);
 }
-pufs_status_t pufs_enc_cfb_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_enc_cfb_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_CFB_CLR, sp38a_ctx, true, out, outlen);
 }
-pufs_status_t _pufs_enc_cfb(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv)
+pufs_status_t _pufs_enc_cfb(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *iv)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
     if ((check = _pufs_enc_cfb_init(&sp38a_ctx, cipher, keytype, keyaddr,
-             keybits, iv))
-        != SUCCESS)
+                                    keybits, iv)) != SUCCESS)
         return check;
-    if ((check = pufs_enc_cfb_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_enc_cfb_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_enc_cfb_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_enc_cfb_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;
@@ -879,71 +849,57 @@ pufs_status_t _pufs_enc_cfb(uint8_t* out,
 /**
  * _pufs_dec_cfb()
  */
-pufs_status_t _pufs_dec_cfb_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv)
+pufs_status_t _pufs_dec_cfb_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *iv)
 {
     return sp38a_ctx_init(SP38A_CFB_CLR, sp38a_ctx, cipher, false, keytype,
-        keyaddr, keybits, iv, 0);
+                          keyaddr, keybits, iv, 0);
 }
-pufs_status_t pufs_dec_cfb_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_dec_cfb_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
-    return sp38a_ctx_update(SP38A_CFB_CLR, sp38a_ctx, false,
-        out, outlen, in, inlen);
+    return sp38a_ctx_update(SP38A_CFB_CLR, sp38a_ctx, false, out, outlen, in,
+                            inlen);
 }
-pufs_status_t pufs_dec_cfb_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_dec_cfb_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_CFB_CLR, sp38a_ctx, false,
-        descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_CFB_CLR, sp38a_ctx, false, descs,
+                               descs_len, last);
 }
-pufs_status_t pufs_dec_cfb_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_dec_cfb_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_CFB_CLR, sp38a_ctx, false);
 }
-pufs_status_t pufs_dec_cfb_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_dec_cfb_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_CFB_CLR, sp38a_ctx, false, out, outlen);
 }
-pufs_status_t _pufs_dec_cfb(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv)
+pufs_status_t _pufs_dec_cfb(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *iv)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
     if ((check = _pufs_dec_cfb_init(&sp38a_ctx, cipher, keytype, keyaddr,
-             keybits, iv))
-        != SUCCESS)
+                                    keybits, iv)) != SUCCESS)
         return check;
-    if ((check = pufs_dec_cfb_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_dec_cfb_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_dec_cfb_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_dec_cfb_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;
@@ -951,70 +907,56 @@ pufs_status_t _pufs_dec_cfb(uint8_t* out,
 /**
  * _pufs_enc_ofb()
  */
-pufs_status_t _pufs_enc_ofb_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv)
+pufs_status_t _pufs_enc_ofb_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *iv)
 {
-    return sp38a_ctx_init(SP38A_OFB, sp38a_ctx, cipher, true, keytype,
-        keyaddr, keybits, iv, 0);
+    return sp38a_ctx_init(SP38A_OFB, sp38a_ctx, cipher, true, keytype, keyaddr,
+                          keybits, iv, 0);
 }
-pufs_status_t pufs_enc_ofb_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_enc_ofb_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
     return sp38a_ctx_update(SP38A_OFB, sp38a_ctx, true, out, outlen, in, inlen);
 }
-pufs_status_t pufs_enc_ofb_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_enc_ofb_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_OFB, sp38a_ctx, true,
-        descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_OFB, sp38a_ctx, true, descs, descs_len,
+                               last);
 }
-pufs_status_t pufs_enc_ofb_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_enc_ofb_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_OFB, sp38a_ctx, true);
 }
-pufs_status_t pufs_enc_ofb_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_enc_ofb_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_OFB, sp38a_ctx, true, out, outlen);
 }
-pufs_status_t _pufs_enc_ofb(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv)
+pufs_status_t _pufs_enc_ofb(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *iv)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
     if ((check = _pufs_enc_ofb_init(&sp38a_ctx, cipher, keytype, keyaddr,
-             keybits, iv))
-        != SUCCESS)
+                                    keybits, iv)) != SUCCESS)
         return check;
-    if ((check = pufs_enc_ofb_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_enc_ofb_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_enc_ofb_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_enc_ofb_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;
@@ -1022,70 +964,57 @@ pufs_status_t _pufs_enc_ofb(uint8_t* out,
 /**
  * _pufs_dec_ofb()
  */
-pufs_status_t _pufs_dec_ofb_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv)
+pufs_status_t _pufs_dec_ofb_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *iv)
 {
-    return sp38a_ctx_init(SP38A_OFB, sp38a_ctx, cipher, false, keytype,
-        keyaddr, keybits, iv, 0);
+    return sp38a_ctx_init(SP38A_OFB, sp38a_ctx, cipher, false, keytype, keyaddr,
+                          keybits, iv, 0);
 }
-pufs_status_t pufs_dec_ofb_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_dec_ofb_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
-    return sp38a_ctx_update(SP38A_OFB, sp38a_ctx, false, out, outlen, in, inlen);
+    return sp38a_ctx_update(SP38A_OFB, sp38a_ctx, false, out, outlen, in,
+                            inlen);
 }
-pufs_status_t pufs_dec_ofb_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_dec_ofb_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_OFB, sp38a_ctx, false,
-        descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_OFB, sp38a_ctx, false, descs, descs_len,
+                               last);
 }
-pufs_status_t pufs_dec_ofb_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_dec_ofb_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_OFB, sp38a_ctx, false);
 }
-pufs_status_t pufs_dec_ofb_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_dec_ofb_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_OFB, sp38a_ctx, false, out, outlen);
 }
-pufs_status_t _pufs_dec_ofb(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv)
+pufs_status_t _pufs_dec_ofb(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *iv)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
     if ((check = _pufs_dec_ofb_init(&sp38a_ctx, cipher, keytype, keyaddr,
-             keybits, iv))
-        != SUCCESS)
+                                    keybits, iv)) != SUCCESS)
         return check;
-    if ((check = pufs_dec_ofb_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_dec_ofb_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_dec_ofb_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_dec_ofb_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;
@@ -1093,73 +1022,57 @@ pufs_status_t _pufs_dec_ofb(uint8_t* out,
 /**
  * _pufs_enc_cbc()
  */
-pufs_status_t _pufs_enc_cbc_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv,
-    int csmode)
+pufs_status_t _pufs_enc_cbc_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *iv, int csmode)
 {
     return sp38a_ctx_init(SP38A_CBC_CLR, sp38a_ctx, cipher, true, keytype,
-        keyaddr, keybits, iv, csmode);
+                          keyaddr, keybits, iv, csmode);
 }
-pufs_status_t pufs_enc_cbc_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_enc_cbc_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
-    return sp38a_ctx_update(SP38A_CBC_CLR, sp38a_ctx, true,
-        out, outlen, in, inlen);
+    return sp38a_ctx_update(SP38A_CBC_CLR, sp38a_ctx, true, out, outlen, in,
+                            inlen);
 }
-pufs_status_t pufs_enc_cbc_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_enc_cbc_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_CBC_CLR, sp38a_ctx, true,
-        descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_CBC_CLR, sp38a_ctx, true, descs, descs_len,
+                               last);
 }
-pufs_status_t pufs_enc_cbc_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_enc_cbc_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_CBC_CLR, sp38a_ctx, true);
 }
-pufs_status_t pufs_enc_cbc_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_enc_cbc_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_CBC_CLR, sp38a_ctx, true, out, outlen);
 }
-pufs_status_t _pufs_enc_cbc(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv,
-    int csmode)
+pufs_status_t _pufs_enc_cbc(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *iv, int csmode)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
     if ((check = _pufs_enc_cbc_init(&sp38a_ctx, cipher, keytype, keyaddr,
-             keybits, iv, csmode))
-        != SUCCESS)
+                                    keybits, iv, csmode)) != SUCCESS)
         return check;
-    if ((check = pufs_enc_cbc_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_enc_cbc_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_enc_cbc_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_enc_cbc_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;
@@ -1167,73 +1080,57 @@ pufs_status_t _pufs_enc_cbc(uint8_t* out,
 /**
  * _pufs_dec_cbc()
  */
-pufs_status_t _pufs_dec_cbc_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv,
-    int csmode)
+pufs_status_t _pufs_dec_cbc_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *iv, int csmode)
 {
     return sp38a_ctx_init(SP38A_CBC_CLR, sp38a_ctx, cipher, false, keytype,
-        keyaddr, keybits, iv, csmode);
+                          keyaddr, keybits, iv, csmode);
 }
-pufs_status_t pufs_dec_cbc_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_dec_cbc_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
-    return sp38a_ctx_update(SP38A_CBC_CLR, sp38a_ctx, false,
-        out, outlen, in, inlen);
+    return sp38a_ctx_update(SP38A_CBC_CLR, sp38a_ctx, false, out, outlen, in,
+                            inlen);
 }
-pufs_status_t pufs_dec_cbc_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_dec_cbc_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_CBC_CLR, sp38a_ctx, false,
-        descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_CBC_CLR, sp38a_ctx, false, descs,
+                               descs_len, last);
 }
-pufs_status_t pufs_dec_cbc_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_dec_cbc_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_CBC_CLR, sp38a_ctx, false);
 }
-pufs_status_t pufs_dec_cbc_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_dec_cbc_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_CBC_CLR, sp38a_ctx, false, out, outlen);
 }
-pufs_status_t _pufs_dec_cbc(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* iv,
-    int csmode)
+pufs_status_t _pufs_dec_cbc(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *iv, int csmode)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
     if ((check = _pufs_dec_cbc_init(&sp38a_ctx, cipher, keytype, keyaddr,
-             keybits, iv, csmode))
-        != SUCCESS)
+                                    keybits, iv, csmode)) != SUCCESS)
         return check;
-    if ((check = pufs_dec_cbc_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_dec_cbc_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_dec_cbc_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_dec_cbc_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;
@@ -1241,73 +1138,57 @@ pufs_status_t _pufs_dec_cbc(uint8_t* out,
 /**
  * _pufs_enc_ctr()
  */
-pufs_status_t _pufs_enc_ctr_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* t1,
-    int ctrlen)
+pufs_status_t _pufs_enc_ctr_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *t1, int ctrlen)
 {
     return sp38a_ctx_init(SP38A_CTR_128, sp38a_ctx, cipher, true, keytype,
-        keyaddr, keybits, t1, ctrlen);
+                          keyaddr, keybits, t1, ctrlen);
 }
-pufs_status_t pufs_enc_ctr_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_enc_ctr_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
-    return sp38a_ctx_update(SP38A_CTR_128, sp38a_ctx, true,
-        out, outlen, in, inlen);
+    return sp38a_ctx_update(SP38A_CTR_128, sp38a_ctx, true, out, outlen, in,
+                            inlen);
 }
-pufs_status_t pufs_enc_ctr_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_enc_ctr_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_CTR_128, sp38a_ctx, true,
-        descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_CTR_128, sp38a_ctx, true, descs, descs_len,
+                               last);
 }
-pufs_status_t pufs_enc_ctr_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_enc_ctr_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_CTR_128, sp38a_ctx, true);
 }
-pufs_status_t pufs_enc_ctr_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_enc_ctr_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_CTR_128, sp38a_ctx, true, out, outlen);
 }
-pufs_status_t _pufs_enc_ctr(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* t1,
-    int ctrlen)
+pufs_status_t _pufs_enc_ctr(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *t1, int ctrlen)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
     if ((check = _pufs_enc_ctr_init(&sp38a_ctx, cipher, keytype, keyaddr,
-             keybits, t1, ctrlen))
-        != SUCCESS)
+                                    keybits, t1, ctrlen)) != SUCCESS)
         return check;
-    if ((check = pufs_enc_ctr_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_enc_ctr_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_enc_ctr_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_enc_ctr_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;
@@ -1315,73 +1196,57 @@ pufs_status_t _pufs_enc_ctr(uint8_t* out,
 /**
  * _pufs_dec_ctr()
  */
-pufs_status_t _pufs_dec_ctr_init(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* t1,
-    int ctrlen)
+pufs_status_t _pufs_dec_ctr_init(pufs_sp38a_ctx *sp38a_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *t1, int ctrlen)
 {
     return sp38a_ctx_init(SP38A_CTR_128, sp38a_ctx, cipher, false, keytype,
-        keyaddr, keybits, t1, ctrlen);
+                          keyaddr, keybits, t1, ctrlen);
 }
-pufs_status_t pufs_dec_ctr_update(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_dec_ctr_update(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
-    return sp38a_ctx_update(SP38A_CTR_128, sp38a_ctx, false,
-        out, outlen, in, inlen);
+    return sp38a_ctx_update(SP38A_CTR_128, sp38a_ctx, false, out, outlen, in,
+                            inlen);
 }
-pufs_status_t pufs_dec_ctr_sg_append(pufs_sp38a_ctx* sp38a_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_dec_ctr_sg_append(pufs_sp38a_ctx *sp38a_ctx,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
-    return sp38a_ctx_sg_append(SP38A_CTR_128, sp38a_ctx, false,
-        descs, descs_len, last);
+    return sp38a_ctx_sg_append(SP38A_CTR_128, sp38a_ctx, false, descs,
+                               descs_len, last);
 }
-pufs_status_t pufs_dec_ctr_sg_done(pufs_sp38a_ctx* sp38a_ctx)
+pufs_status_t pufs_dec_ctr_sg_done(pufs_sp38a_ctx *sp38a_ctx)
 {
     return sp38a_ctx_sg_done(SP38A_CTR_128, sp38a_ctx, false);
 }
-pufs_status_t pufs_dec_ctr_final(pufs_sp38a_ctx* sp38a_ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+pufs_status_t pufs_dec_ctr_final(pufs_sp38a_ctx *sp38a_ctx, uint8_t *out,
+                                 uint32_t *outlen)
 {
     return sp38a_ctx_final(SP38A_CTR_128, sp38a_ctx, false, out, outlen);
 }
-pufs_status_t _pufs_dec_ctr(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* t1,
-    int ctrlen)
+pufs_status_t _pufs_dec_ctr(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *t1, int ctrlen)
 {
     pufs_status_t check;
     uint32_t toutlen;
     *outlen = 0;
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
 
     // Call I-U-F model
     if ((check = _pufs_dec_ctr_init(&sp38a_ctx, cipher, keytype, keyaddr,
-             keybits, t1, ctrlen))
-        != SUCCESS)
+                                    keybits, t1, ctrlen)) != SUCCESS)
         return check;
-    if ((check = pufs_dec_ctr_update(&sp38a_ctx,
-             out, &toutlen, in, inlen))
-        != SUCCESS)
+    if ((check = pufs_dec_ctr_update(&sp38a_ctx, out, &toutlen, in, inlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
-    if ((check = pufs_dec_ctr_final(&sp38a_ctx,
-             out + *outlen, &toutlen))
-        != SUCCESS)
+    if ((check = pufs_dec_ctr_final(&sp38a_ctx, out + *outlen, &toutlen)) !=
+        SUCCESS)
         return check;
     *outlen += toutlen;
     return check;

@@ -19,21 +19,21 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
-#include <stdio.h>
-#include <string.h>
+#include "pufs_dma_internal.h"
+#include "pufs_ecp_internal.h"
+#include "pufs_ecp_regs.h"
+#include "pufs_hmac_internal.h"
 #include "pufs_internal.h"
 #include "pufs_kdf_internal.h"
-#include "pufs_dma_internal.h"
 #include "pufs_sm2_internal.h"
-#include "pufs_ecp_internal.h"
-#include "pufs_hmac_internal.h"
-#include "pufs_ecp_regs.h"
 #include <lwp_user_mm.h>
+#include <stdio.h>
+#include <string.h>
 
 /*****************************************************************************
  * Static functions
  ****************************************************************************/
-static int get_from(void* dst, void* src, size_t size)
+static int get_from(void *dst, void *src, size_t size)
 {
     if (!dst || !src || !size)
         return 0;
@@ -44,7 +44,7 @@ static int get_from(void* dst, void* src, size_t size)
     return size;
 }
 
-static int put_to(void* dst, void* src, size_t size)
+static int put_to(void *dst, void *src, size_t size)
 {
     if (!dst || !src || !size)
         return 0;
@@ -56,18 +56,17 @@ static int put_to(void* dst, void* src, size_t size)
 }
 
 // KDF function for key exchange
-static pufs_status_t pufs_sm2_kex_kdf(uint8_t* key,
-    uint32_t keybits,
-    pufs_ec_point_st* UxUy,
-    pufs_dgst_st* za,
-    pufs_dgst_st* zb)
+static pufs_status_t pufs_sm2_kex_kdf(uint8_t *key, uint32_t keybits,
+                                      pufs_ec_point_st *UxUy, pufs_dgst_st *za,
+                                      pufs_dgst_st *zb)
 {
     pufs_status_t status;
     pufs_dgst_st md;
     uint32_t counter = 1, temp;
     uint32_t keylen = keybits / 8;
     uint32_t offset = 0;
-    uint32_t length = (SM2_EC_FIELD_LENGTH * 4) + 4; // 4 bytes for counter block
+    uint32_t length =
+        (SM2_EC_FIELD_LENGTH * 4) + 4; // 4 bytes for counter block
 
     uint32_t i, j;
 
@@ -102,13 +101,11 @@ static pufs_status_t pufs_sm2_kex_kdf(uint8_t* key,
     return SUCCESS;
 }
 
-static pufs_status_t pufs_sm2_kex_hash(pufs_dgst_st* s2,
-    pufs_dgst_st* s3,
-    pufs_ec_point_st* key,
-    pufs_dgst_st* za,
-    pufs_dgst_st* zb,
-    pufs_ec_point_st* tpukl,
-    pufs_ec_point_st* tpukr)
+static pufs_status_t pufs_sm2_kex_hash(pufs_dgst_st *s2, pufs_dgst_st *s3,
+                                       pufs_ec_point_st *key, pufs_dgst_st *za,
+                                       pufs_dgst_st *zb,
+                                       pufs_ec_point_st *tpukl,
+                                       pufs_ec_point_st *tpukr)
 {
     pufs_dgst_st partial;
     pufs_status_t status;
@@ -155,14 +152,12 @@ static pufs_status_t pufs_sm2_kex_hash(pufs_dgst_st* s2,
 }
 
 // ZA = H256(ENTLA || id || a || b || Gx || Gy || PUKx || PUKy)
-static pufs_status_t pufs_sm2_gen_z(pufs_dgst_st* md,
-    const uint8_t* id,
-    uint32_t idlen,
-    pufs_ec_point_st* puk)
+static pufs_status_t pufs_sm2_gen_z(pufs_dgst_st *md, const uint8_t *id,
+                                    uint32_t idlen, pufs_ec_point_st *puk)
 {
     uint8_t n;
     pufs_status_t status;
-    pufs_hash_ctx* hash_ctx;
+    pufs_hash_ctx *hash_ctx;
     pufs_ecc_param_st sm2_params = ecc_param[SM2];
 
     // the length of ENTLA is 2 bytes = 2 ^ 16 bits number,
@@ -185,19 +180,24 @@ static pufs_status_t pufs_sm2_gen_z(pufs_dgst_st* md,
     if ((status = pufs_hash_update(hash_ctx, &n, 1)) != SUCCESS)
         goto release;
 
-    if (idlen > 0 && (status = pufs_hash_update(hash_ctx, id, idlen)) != SUCCESS)
+    if (idlen > 0 &&
+        (status = pufs_hash_update(hash_ctx, id, idlen)) != SUCCESS)
         goto release;
 
-    if ((status = pufs_hash_update(hash_ctx, sm2_params.a, sm2_params.len)) != SUCCESS)
+    if ((status = pufs_hash_update(hash_ctx, sm2_params.a, sm2_params.len)) !=
+        SUCCESS)
         goto release;
 
-    if ((status = pufs_hash_update(hash_ctx, sm2_params.b, sm2_params.len)) != SUCCESS)
+    if ((status = pufs_hash_update(hash_ctx, sm2_params.b, sm2_params.len)) !=
+        SUCCESS)
         goto release;
 
-    if ((status = pufs_hash_update(hash_ctx, sm2_params.px, sm2_params.len)) != SUCCESS)
+    if ((status = pufs_hash_update(hash_ctx, sm2_params.px, sm2_params.len)) !=
+        SUCCESS)
         goto release;
 
-    if ((status = pufs_hash_update(hash_ctx, sm2_params.py, sm2_params.len)) != SUCCESS)
+    if ((status = pufs_hash_update(hash_ctx, sm2_params.py, sm2_params.len)) !=
+        SUCCESS)
         goto release;
 
     if ((status = pufs_hash_update(hash_ctx, puk->x, puk->qlen)) != SUCCESS)
@@ -217,13 +217,13 @@ release:
 }
 
 // generate C3 part of encryption or decryption process using SM3 hash
-static pufs_status_t pufs_sm2_encdec_gen_c3(pufs_dgst_st* md,
-    pufs_ec_point_st* x2y2,
-    const uint8_t* msg,
-    uint32_t msg_len)
+static pufs_status_t pufs_sm2_encdec_gen_c3(pufs_dgst_st *md,
+                                            pufs_ec_point_st *x2y2,
+                                            const uint8_t *msg,
+                                            uint32_t msg_len)
 {
     pufs_status_t status;
-    pufs_hash_ctx* hash_ctx;
+    pufs_hash_ctx *hash_ctx;
 
     hash_ctx = pufs_hash_ctx_new();
 
@@ -250,13 +250,11 @@ release:
 }
 
 // compute SM3_HASH(Za | M)
-static pufs_status_t pufs_sm2_sign_m_hash(pufs_dgst_st* md,
-    pufs_dgst_st* za,
-    const uint8_t* msg,
-    uint32_t msg_len)
+static pufs_status_t pufs_sm2_sign_m_hash(pufs_dgst_st *md, pufs_dgst_st *za,
+                                          const uint8_t *msg, uint32_t msg_len)
 {
     pufs_status_t status;
-    pufs_hash_ctx* hash_ctx;
+    pufs_hash_ctx *hash_ctx;
 
     hash_ctx = pufs_hash_ctx_new();
 
@@ -285,16 +283,13 @@ release:
 /**
  * The format of encryption result is 0x4|C1|C3|C2
  */
-pufs_status_t _pufs_sm2_enc(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_ec_point_st puk,
-    pufs_sm2_format_t format,
-    const uint8_t* k)
+pufs_status_t _pufs_sm2_enc(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_ec_point_st puk,
+                            pufs_sm2_format_t format, const uint8_t *k)
 {
     // The random number k is auto-generated from hardware.
-    // We can't import the k number for EC point computing process in current version.
+    // We can't import the k number for EC point computing process in current
+    // version.
     UNUSED(k);
 
     uint8_t tmp;
@@ -307,7 +302,8 @@ pufs_status_t _pufs_sm2_enc(uint8_t* out,
         return status;
 
     // Using the PKC hardware module to compute (x1, y1) and (x2, y2) EC points.
-    // The PKC module will output (x1, y1) and (x2, y2) points, and (x2||y2) will be stored into SHARESEC slot - SHARESEC_0.
+    // The PKC module will output (x1, y1) and (x2, y2) points, and (x2||y2)
+    // will be stored into SHARESEC slot - SHARESEC_0.
     if ((status = pufs_ecp_sm2_enc_oss(&puk, &x1y1, &x2y2)) != SUCCESS) {
         LOG_ERROR("%s", pufs_strstatus(status));
         return status;
@@ -327,9 +323,12 @@ pufs_status_t _pufs_sm2_enc(uint8_t* out,
         out += SM2_C3_LENGTH;
 
     // The KDF hardware module with SM2 method will compute C2 output.
-    // The input data firmware provided are (x2||y2) which is stored in SHARESEC_0 slot and plaintext message.
+    // The input data firmware provided are (x2||y2) which is stored in
+    // SHARESEC_0 slot and plaintext message.
     bits = B2b(inlen) > 128 ? 128 : B2b(inlen);
-    if ((status = pufs_sm2kdf(SSKEY, SK128_0, bits, SHARESEC, SHARESEC_0, B2b(SM2_X2Y2_LENGTH), in, inlen, out)) != SUCCESS) {
+    if ((status = pufs_sm2kdf(SSKEY, SK128_0, bits, SHARESEC, SHARESEC_0,
+                              B2b(SM2_X2Y2_LENGTH), in, inlen, out)) !=
+        SUCCESS) {
         LOG_ERROR("%s", pufs_strstatus(status));
         return status;
     }
@@ -349,12 +348,9 @@ pufs_status_t _pufs_sm2_enc(uint8_t* out,
 /**
  *
  */
-pufs_status_t pufs_sm2_dec(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_ka_slot_t prk,
-    pufs_sm2_format_t format)
+pufs_status_t pufs_sm2_dec(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                           uint32_t inlen, pufs_ka_slot_t prk,
+                           pufs_sm2_format_t format)
 {
     pufs_dgst_st md, md_tmp;
     pufs_status_t status;
@@ -364,7 +360,7 @@ pufs_status_t pufs_sm2_dec(uint8_t* out,
     // the format of data is 0x4|C1|C3|C2
     // so the length of original message is encrypted length - 1 - C1 - C3;
     int32_t msg_len = inlen - 1 - SM2_C1_LENGTH - SM2_C3_LENGTH;
-    uint8_t* data = (uint8_t*)in + 1;
+    uint8_t *data = (uint8_t *)in + 1;
 
     if (msg_len < 0)
         return E_INVALID;
@@ -384,15 +380,12 @@ pufs_status_t pufs_sm2_dec(uint8_t* out,
     }
 
     bits = B2b(msg_len) > 128 ? 128 : B2b(msg_len);
-    if ((status = pufs_sm2kdf(SSKEY,
-             SK128_0,
-             bits,
-             SHARESEC,
-             SHARESEC_0,
-             B2b(SM2_X2Y2_LENGTH),
-             (format == SM2_C1C3C2) ? data + SM2_C1_LENGTH + SM2_C3_LENGTH : data + SM2_C1_LENGTH,
-             msg_len, out))
-        != SUCCESS) {
+    if ((status = pufs_sm2kdf(SSKEY, SK128_0, bits, SHARESEC, SHARESEC_0,
+                              B2b(SM2_X2Y2_LENGTH),
+                              (format == SM2_C1C3C2)
+                                  ? data + SM2_C1_LENGTH + SM2_C3_LENGTH
+                                  : data + SM2_C1_LENGTH,
+                              msg_len, out)) != SUCCESS) {
         LOG_ERROR("%s", pufs_strstatus(status));
         return status;
     }
@@ -402,7 +395,10 @@ pufs_status_t pufs_sm2_dec(uint8_t* out,
     if ((status = pufs_sm2_encdec_gen_c3(&md, &x2y2, out, msg_len)) != SUCCESS)
         return status;
 
-    get_from(md_tmp.dgst, (format == SM2_C1C3C2 ? data + SM2_C1_LENGTH : data + SM2_C1_LENGTH + msg_len), md.dlen);
+    get_from(md_tmp.dgst,
+             (format == SM2_C1C3C2 ? data + SM2_C1_LENGTH
+                                   : data + SM2_C1_LENGTH + msg_len),
+             md.dlen);
     if (memcmp(md.dgst, md_tmp.dgst, md.dlen) != 0)
         return E_VERFAIL;
 
@@ -411,25 +407,22 @@ pufs_status_t pufs_sm2_dec(uint8_t* out,
 /**
  *
  */
-pufs_status_t pufs_sm2_kex(pufs_dgst_st* s2,
-    pufs_dgst_st* s3,
-    uint8_t* key,
-    uint32_t keybits,
-    const uint8_t* idl,
-    uint32_t idllen,
-    const uint8_t* idr,
-    uint32_t idrlen,
-    pufs_ka_slot_t prkslotl,
-    pufs_ka_slot_t tprkslotl,
-    pufs_ec_point_st pukr,
-    pufs_ec_point_st tpukr,
-    bool init)
+pufs_status_t pufs_sm2_kex(pufs_dgst_st *s2, pufs_dgst_st *s3, uint8_t *key,
+                           uint32_t keybits, const uint8_t *idl,
+                           uint32_t idllen, const uint8_t *idr, uint32_t idrlen,
+                           pufs_ka_slot_t prkslotl, pufs_ka_slot_t tprkslotl,
+                           pufs_ec_point_st pukr, pufs_ec_point_st tpukr,
+                           bool init)
 {
     pufs_status_t status;
     pufs_dgst_st za, zb;
     pufs_ec_point_st pukl, tpukl, UxUy, *pza = &pukr, *pzb = &pukr;
 
-    if ((status = pufs_ecp_set_curve_byname(SM2)) != SUCCESS || (status = pufs_ecp_gen_puk(&pukl, PRKEY, prkslotl)) != SUCCESS || (status = pufs_ecp_gen_puk(&tpukl, PRKEY, tprkslotl)) != SUCCESS || (status = pufs_ecp_sm2_kekdf(&UxUy, &tpukl, &tpukr, &pukr, tprkslotl, prkslotl)) != SUCCESS) {
+    if ((status = pufs_ecp_set_curve_byname(SM2)) != SUCCESS ||
+        (status = pufs_ecp_gen_puk(&pukl, PRKEY, prkslotl)) != SUCCESS ||
+        (status = pufs_ecp_gen_puk(&tpukl, PRKEY, tprkslotl)) != SUCCESS ||
+        (status = pufs_ecp_sm2_kekdf(&UxUy, &tpukl, &tpukr, &pukr, tprkslotl,
+                                     prkslotl)) != SUCCESS) {
         LOG_ERROR("generate point: %s", pufs_strstatus(status));
         return status;
     }
@@ -439,7 +432,9 @@ pufs_status_t pufs_sm2_kex(pufs_dgst_st* s2,
     else
         pzb = &pukl;
 
-    if ((status = pufs_sm2_gen_z(&za, idl, idllen, pza)) != SUCCESS || (status = pufs_sm2_gen_z(&zb, idr, idrlen, pzb)) != SUCCESS || (status = pufs_sm2_kex_kdf(key, keybits, &UxUy, &za, &zb)) != SUCCESS) {
+    if ((status = pufs_sm2_gen_z(&za, idl, idllen, pza)) != SUCCESS ||
+        (status = pufs_sm2_gen_z(&zb, idr, idrlen, pzb)) != SUCCESS ||
+        (status = pufs_sm2_kex_kdf(key, keybits, &UxUy, &za, &zb)) != SUCCESS) {
         LOG_ERROR("generate secret: %s", pufs_strstatus(status));
         return status;
     }
@@ -457,17 +452,17 @@ pufs_status_t pufs_sm2_kex(pufs_dgst_st* s2,
 /**
  * pufs_sm2_verify
  */
-pufs_status_t pufs_sm2_verify(pufs_ecdsa_sig_st sig,
-    const uint8_t* msg,
-    uint32_t msglen,
-    const uint8_t* id,
-    uint32_t idlen,
-    pufs_ec_point_st puk)
+pufs_status_t pufs_sm2_verify(pufs_ecdsa_sig_st sig, const uint8_t *msg,
+                              uint32_t msglen, const uint8_t *id,
+                              uint32_t idlen, pufs_ec_point_st puk)
 {
     pufs_status_t status;
     pufs_dgst_st za, md;
 
-    if ((status = pufs_ecp_set_curve_byname(SM2)) != SUCCESS || (status = pufs_sm2_gen_z(&za, id, idlen, &puk)) != SUCCESS || (status = pufs_sm2_sign_m_hash(&md, &za, msg, msglen)) != SUCCESS || (status = pufs_ecp_sm2_verify_dgst(&sig, &md, &puk)) != SUCCESS) {
+    if ((status = pufs_ecp_set_curve_byname(SM2)) != SUCCESS ||
+        (status = pufs_sm2_gen_z(&za, id, idlen, &puk)) != SUCCESS ||
+        (status = pufs_sm2_sign_m_hash(&md, &za, msg, msglen)) != SUCCESS ||
+        (status = pufs_ecp_sm2_verify_dgst(&sig, &md, &puk)) != SUCCESS) {
         LOG_ERROR("%s", pufs_strstatus(status));
     }
     return status;
@@ -475,24 +470,26 @@ pufs_status_t pufs_sm2_verify(pufs_ecdsa_sig_st sig,
 /**
  * _pufs_sm2_sign
  */
-pufs_status_t _pufs_sm2_sign(pufs_ecdsa_sig_st* sig,
-    const uint8_t* msg,
-    uint32_t msglen,
-    const uint8_t* id,
-    uint32_t idlen,
-    pufs_key_type_t prktype,
-    uint32_t prkslot,
-    const uint8_t* k)
+pufs_status_t _pufs_sm2_sign(pufs_ecdsa_sig_st *sig, const uint8_t *msg,
+                             uint32_t msglen, const uint8_t *id, uint32_t idlen,
+                             pufs_key_type_t prktype, uint32_t prkslot,
+                             const uint8_t *k)
 {
     // The random number k is auto-generated from hardware.
-    // We can't import the k number for EC point computing process in current version.
+    // We can't import the k number for EC point computing process in current
+    // version.
     UNUSED(k);
 
     pufs_status_t status;
     pufs_ec_point_st puk;
     pufs_dgst_st za, md;
 
-    if ((status = pufs_ecp_set_curve_byname(SM2)) != SUCCESS || (status = pufs_ecp_gen_puk(&puk, prktype, prkslot)) != SUCCESS || (status = pufs_sm2_gen_z(&za, id, idlen, &puk)) != SUCCESS || (status = pufs_sm2_sign_m_hash(&md, &za, msg, msglen)) != SUCCESS || (status = pufs_ecp_sm2_sign_dgst(sig, &md, prktype, prkslot)) != SUCCESS) {
+    if ((status = pufs_ecp_set_curve_byname(SM2)) != SUCCESS ||
+        (status = pufs_ecp_gen_puk(&puk, prktype, prkslot)) != SUCCESS ||
+        (status = pufs_sm2_gen_z(&za, id, idlen, &puk)) != SUCCESS ||
+        (status = pufs_sm2_sign_m_hash(&md, &za, msg, msglen)) != SUCCESS ||
+        (status = pufs_ecp_sm2_sign_dgst(sig, &md, prktype, prkslot)) !=
+            SUCCESS) {
         LOG_ERROR("%s", pufs_strstatus(status));
     }
     return status;

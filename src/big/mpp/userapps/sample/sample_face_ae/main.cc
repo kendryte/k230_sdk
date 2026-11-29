@@ -702,6 +702,7 @@ void face_location_convert_roi(std::vector<face_coordinate> boxes, k_isp_ae_roi 
 
         ae_roi->roiWindow[i].window.width = ((k_u32)(boxes[i].x2 - (k_u32)boxes[i].x1) * width / scale_h);
         ae_roi->roiWindow[i].window.height = ((k_u32)(boxes[i].y2 - (k_u32)boxes[i].y1) * height / scale_v);
+        ae_roi->roiWeight = 1.0;
 
         CHECK_BOUNDARY(ae_roi->roiWindow[i].window.width, ae_roi->roiWindow[i].window.hOffset, sensor_info.width);
         CHECK_BOUNDARY(ae_roi->roiWindow[i].window.height, ae_roi->roiWindow[i].window.vOffset, sensor_info.height);

@@ -31,6 +31,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <limits.h>
 
 #include "k_module.h"
 #include "k_type.h"
@@ -476,6 +477,25 @@ static void vb_exit() {
     kd_mpi_vb_exit();
 }
 
+/* Fixed: Add helper function for safe integer parsing */
+static int safe_strtol(const char *str, long min_val, long max_val, long *result)
+{
+    char *endptr;
+    errno = 0;
+    long val = strtol(str, &endptr, 10);
+    
+    if (errno == ERANGE || val < min_val || val > max_val)
+    {
+        return -1;
+    }
+    if (endptr == str || *endptr != '\0')
+    {
+        return -1;
+    }
+    *result = val;
+    return 0;
+}
+
 static uint64_t get_ticks()
 {
     static volatile uint64_t time_elapsed = 0;
@@ -535,16 +555,18 @@ int main(int argc, char *argv[])
                 printf("mode parameters missing.\n");
                 return -1;
             }
-            k_s32 mode = atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation */
+            long mode;
+            if (safe_strtol(argv[i + 1], 0, 2, &mode) != 0) {
+                printf("invalid mode '%s' (must be 0-2).\n", argv[i + 1]);
+                return -1;
+            }
             if (mode == 0) {
                 work_mode = VICAP_WORK_ONLINE_MODE;
             } else if (mode == 1) {
                 work_mode = VICAP_WORK_OFFLINE_MODE;
             } else if (mode == 2) {
                 work_mode = VICAP_WORK_SW_TILE_MODE;
-            } else {
-                printf("unsupport mode.\n");
-                return -1;
             }
         }
         else if (strcmp(argv[i], "-conn") == 0)
@@ -553,16 +575,21 @@ int main(int argc, char *argv[])
                 printf("conn parameters missing.\n");
                 return -1;
             }
-            k_s32 conn = atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation */
+            long conn;
+            if (safe_strtol(argv[i + 1], 0, 4, &conn) != 0) {
+                printf("invalid connector '%s' (must be 0-4).\n", argv[i + 1]);
+                return -1;
+            }
             if (conn == 0) {
                 connector_type = HX8377_V2_MIPI_4LAN_1080X1920_30FPS;
             } else if (conn == 1) {
                 connector_type = LT9611_MIPI_4LAN_1920X1080_60FPS;
             } else if (conn == 2) {
                 connector_type = LT9611_MIPI_4LAN_1920X1080_30FPS;
-            }else if (conn == 3) {
+            } else if (conn == 3) {
                 connector_type = ST7701_V1_MIPI_2LAN_480X800_30FPS;
-            } else if(conn == 4) {
+            } else if (conn == 4) {
                 connector_type = ILI9806_MIPI_2LAN_480X800_30FPS;
             } else {
                 printf("unsupport connector deivce.\n");
@@ -577,12 +604,13 @@ dev_parse:
                 printf("dev parameters missing.\n");
                 return -1;
             }
-            cur_dev = atoi(argv[i + 1]);
-            if (cur_dev > VICAP_DEV_ID_MAX)
-            {
-                printf("unsupported vicap device, the valid device num is:0, 1, 2!\n");
+            /* Fixed: Use safe_strtol with range validation */
+            long dev_val;
+            if (safe_strtol(argv[i + 1], 0, VICAP_DEV_ID_MAX, &dev_val) != 0) {
+                printf("invalid dev '%s' (must be 0-%d).\n", argv[i + 1], VICAP_DEV_ID_MAX);
                 return -1;
             }
+            cur_dev = (k_u8)dev_val;
             dev_count++;
             printf("cur_dev(%d), dev_count(%d)\n", cur_dev, dev_count);
 
@@ -1504,6 +1532,7 @@ chn_parse:
                 if (!device_obj[dev_num].dev_enable)
                     continue;
                 ae_roi.roiNum = 2;
+                ae_roi.roiWeight = 1.0;
                 ae_roi.roiWindow[0].weight = 100.0f;
                 ae_roi.roiWindow[0].window.hOffset = 0;
                 ae_roi.roiWindow[0].window.vOffset = 0;

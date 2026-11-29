@@ -23,57 +23,61 @@
 #define __PUFS_KDF_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-#include <stdint.h>
 #include "pufs_common.h"
 #include "pufs_hmac.h"
 #include "pufs_ka.h"
+#include <stdint.h>
 
-/*****************************************************************************
- * Enumerations
- ****************************************************************************/
-/**
- * @brief Pseudo-random function family used by KDF
- */
-typedef enum {
-    PRF_HMAC,      ///< HMAC
-    PRF_HASH,      ///< HASH
-    PRF_CMAC,      ///< CMAC
-    N_PRFFAMILY_T, // keep in the last one
-} pufs_prf_family_t;
+    /*****************************************************************************
+     * Enumerations
+     ****************************************************************************/
+    /**
+     * @brief Pseudo-random function family used by KDF
+     */
+    typedef enum {
+        PRF_HMAC,      ///< HMAC
+        PRF_HASH,      ///< HASH
+        PRF_CMAC,      ///< CMAC
+        N_PRFFAMILY_T, // keep in the last one
+    } pufs_prf_family_t;
 
-/**
- * @brief KDF Method
- */
-typedef enum {
-    METHOD_PBKDF,                   ///< PBKDF
-    METHOD_KBKDF_EXPAND,            ///< one-step key derivation using expansion
-    METHOD_KBKDF_EXTRACT,           ///< one-step key derivation using extraction
-    METHOD_KBKDF_EXPAND_EXTRACT,    ///< two-step key derivation
-    METHOD_SM2,                     ///< SM2
-} pufs_kdf_md_t;
+    /**
+     * @brief KDF Method
+     */
+    typedef enum {
+        METHOD_PBKDF,         ///< PBKDF
+        METHOD_KBKDF_EXPAND,  ///< one-step key derivation using expansion
+        METHOD_KBKDF_EXTRACT, ///< one-step key derivation using extraction
+        METHOD_KBKDF_EXPAND_EXTRACT, ///< two-step key derivation
+        METHOD_SM2,                  ///< SM2
+    } pufs_kdf_md_t;
 
-/**
- * @brief Position of the length of counter
- */
-typedef enum {
-    COUNTER_POS_BEFORE,          ///< the counter coming before the interation variable
-    COUNTER_POS_BEFORE_FIXED,    ///< the counter coming before the fixed input data (feedback mode)
-    COUNTER_POS_AFTER,           ///< the counter coming after the fixed input data
-    COUNTER_POS_MID,             ///< the counter coming in the middle the fixed input data (counter mode)
-} pufs_kdf_cnt_pos_t;
+    /**
+     * @brief Position of the length of counter
+     */
+    typedef enum {
+        COUNTER_POS_BEFORE,       ///< the counter coming before the interation
+                                  ///< variable
+        COUNTER_POS_BEFORE_FIXED, ///< the counter coming before the fixed input
+                                  ///< data (feedback mode)
+        COUNTER_POS_AFTER, ///< the counter coming after the fixed input data
+        COUNTER_POS_MID,   ///< the counter coming in the middle the fixed input
+                           ///< data (counter mode)
+    } pufs_kdf_cnt_pos_t;
 
-/*****************************************************************************
- * API functions
- ****************************************************************************/
-/**
- * @brief Initialize KDF module
- *
- * @param[in] kdf_offset  kdf offset of memory map
- */
-void pufs_kdf_module_init(uintptr_t kdf_offset);
+    /*****************************************************************************
+     * API functions
+     ****************************************************************************/
+    /**
+     * @brief Initialize KDF module
+     *
+     * @param[in] kdf_offset  kdf offset of memory map
+     */
+    void pufs_kdf_module_init(uintptr_t kdf_offset);
 /**
  * @brief Generate a session key from a KDK derived from a shared secret.
  *
@@ -109,30 +113,23 @@ void pufs_kdf_module_init(uintptr_t kdf_offset);
  * @note \em zaddr may be a \ref pufs_rt_slot_t element, a \ref pufs_ka_slot_t
  *       element, or a memory address according to the \em ztype setting.
  */
-#define pufs_kdf(keytype, keyslot, outbits, prf, hash, feedback, iv, ctrpos, ctrlen, ztype, zaddr, zbits, salt, saltlen, info, infolen)\
-    _pufs_kdf(keytype, keyslot, outbits, prf, hash, feedback, iv, ctrpos, ctrlen,\
-              ztype, (size_t)zaddr, zbits, salt, saltlen, info, infolen)
-/**
- * @brief KDF function with zaddr type casting
- *
- * @warning DO NOT call this function directly. Use pufs_kdf() instead.
- */
-pufs_status_t _pufs_kdf(pufs_key_type_t keytype,
-                        pufs_ka_slot_t keyslot,
-                        uint32_t outbits,
-                        pufs_prf_family_t prf,
-                        pufs_hash_t hash,
-                        bool feedback,
-                        const uint8_t* iv,
-                        uint32_t ctrpos,
-                        uint32_t ctrlen,
-                        pufs_key_type_t ztype,
-                        size_t zaddr,
-                        uint32_t zbits,
-                        const uint8_t* salt,
-                        uint32_t saltlen,
-                        const uint8_t* info,
-                        uint32_t infolen);
+#define pufs_kdf(keytype, keyslot, outbits, prf, hash, feedback, iv, ctrpos,   \
+                 ctrlen, ztype, zaddr, zbits, salt, saltlen, info, infolen)    \
+    _pufs_kdf(keytype, keyslot, outbits, prf, hash, feedback, iv, ctrpos,      \
+              ctrlen, ztype, (size_t)zaddr, zbits, salt, saltlen, info,        \
+              infolen)
+    /**
+     * @brief KDF function with zaddr type casting
+     *
+     * @warning DO NOT call this function directly. Use pufs_kdf() instead.
+     */
+    pufs_status_t _pufs_kdf(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
+                            uint32_t outbits, pufs_prf_family_t prf,
+                            pufs_hash_t hash, bool feedback, const uint8_t *iv,
+                            uint32_t ctrpos, uint32_t ctrlen,
+                            pufs_key_type_t ztype, size_t zaddr, uint32_t zbits,
+                            const uint8_t *salt, uint32_t saltlen,
+                            const uint8_t *info, uint32_t infolen);
 /**
  * @brief Derive a session key from a KDK.
  *
@@ -166,29 +163,26 @@ pufs_status_t _pufs_kdf(pufs_key_type_t keytype,
  * @note \em kdkaddr may be a \ref pufs_rt_slot_t element, a \ref pufs_ka_slot_t
  *       element, or a memory address according to the \em kdktype setting.
  */
-#define pufs_key_expansion(keytype, keyslot, outbits, prf, hash, feedback, iv, ctrpos, ctrlen, kdktype, kdkaddr, kdkbits, info, infolen)\
-    _pufs_key_expansion(keytype, keyslot, outbits, prf, hash, feedback, iv, ctrpos, ctrlen,\
-                        kdktype, (size_t)kdkaddr, kdkbits, info, infolen)
-/**
- * @brief Key expansion function with kdkaddr type casting
- *
- * @warning DO NOT call this function directly. Use pufs_key_expansion()
- *          instead.
- */
-pufs_status_t _pufs_key_expansion(pufs_key_type_t keytype,
-                                  pufs_ka_slot_t keyslot,
-                                  uint32_t outbits,
-                                  pufs_prf_family_t prf,
-                                  pufs_hash_t hash,
-                                  bool feedback,
-                                  const uint8_t* iv,
-                                  uint32_t ctrpos,
-                                  uint32_t ctrlen,
-                                  pufs_key_type_t kdktype,
-                                  size_t kdkaddr,
-                                  uint32_t kdkbits,
-                                  const uint8_t* info,
-                                  uint32_t infolen);
+#define pufs_key_expansion(keytype, keyslot, outbits, prf, hash, feedback, iv, \
+                           ctrpos, ctrlen, kdktype, kdkaddr, kdkbits, info,    \
+                           infolen)                                            \
+    _pufs_key_expansion(keytype, keyslot, outbits, prf, hash, feedback, iv,    \
+                        ctrpos, ctrlen, kdktype, (size_t)kdkaddr, kdkbits,     \
+                        info, infolen)
+    /**
+     * @brief Key expansion function with kdkaddr type casting
+     *
+     * @warning DO NOT call this function directly. Use pufs_key_expansion()
+     *          instead.
+     */
+    pufs_status_t _pufs_key_expansion(pufs_key_type_t keytype,
+                                      pufs_ka_slot_t keyslot, uint32_t outbits,
+                                      pufs_prf_family_t prf, pufs_hash_t hash,
+                                      bool feedback, const uint8_t *iv,
+                                      uint32_t ctrpos, uint32_t ctrlen,
+                                      pufs_key_type_t kdktype, size_t kdkaddr,
+                                      uint32_t kdkbits, const uint8_t *info,
+                                      uint32_t infolen);
 /**
  * @brief Derive a session key by PBKDF.
  *
@@ -210,34 +204,32 @@ pufs_status_t _pufs_key_expansion(pufs_key_type_t keytype,
  *       pufs_ka_slot_t element, or a memory address according to the
  *       \em salttype setting.
  */
-#define pufs_pbkdf(keytype, keyslot, outbits, prf, hash, iter, salttype, saltaddr, saltbits, pass, passlen) \
-    _pufs_pbkdf(keytype, keyslot, outbits, prf, hash, iter, salttype, (size_t)saltaddr, saltbits, pass, passlen)
-/**
- * @brief PBKDF function with saltaddr type casting
- *
- * @warning DO NOT call this function directly. Use pufs_pbkdf()
- *          instead.
- */
-pufs_status_t _pufs_pbkdf(pufs_key_type_t keytype,
-                          pufs_ka_slot_t keyslot,
-                          uint32_t outbits,
-                          pufs_prf_family_t prf,
-                          pufs_hash_t hash,
-                          uint32_t iter,
-                          pufs_key_type_t salttype,
-                          size_t saltaddr,
-                          uint32_t saltbits,
-                          const uint8_t* pass,
-                          uint32_t passlen);
+#define pufs_pbkdf(keytype, keyslot, outbits, prf, hash, iter, salttype,       \
+                   saltaddr, saltbits, pass, passlen)                          \
+    _pufs_pbkdf(keytype, keyslot, outbits, prf, hash, iter, salttype,          \
+                (size_t)saltaddr, saltbits, pass, passlen)
+    /**
+     * @brief PBKDF function with saltaddr type casting
+     *
+     * @warning DO NOT call this function directly. Use pufs_pbkdf()
+     *          instead.
+     */
+    pufs_status_t _pufs_pbkdf(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
+                              uint32_t outbits, pufs_prf_family_t prf,
+                              pufs_hash_t hash, uint32_t iter,
+                              pufs_key_type_t salttype, size_t saltaddr,
+                              uint32_t saltbits, const uint8_t *pass,
+                              uint32_t passlen);
 
-pufs_status_t pufs_kdf_base(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
-                            uint32_t outbits, pufs_kdf_md_t md,
-                            pufs_prf_family_t prf, pufs_hash_t hash,
-                            uint32_t iter, bool feedback, const uint8_t* iv,
-                            uint32_t ctrpos, uint32_t ctrlen,
-                            pufs_key_type_t ztype, size_t zaddr,uint32_t zbits,
-                            const uint8_t* salt, uint32_t saltlen,
-                            const uint8_t* info,uint32_t infolen, uint8_t *out);
+    pufs_status_t pufs_kdf_base(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
+                                uint32_t outbits, pufs_kdf_md_t md,
+                                pufs_prf_family_t prf, pufs_hash_t hash,
+                                uint32_t iter, bool feedback, const uint8_t *iv,
+                                uint32_t ctrpos, uint32_t ctrlen,
+                                pufs_key_type_t ztype, size_t zaddr,
+                                uint32_t zbits, const uint8_t *salt,
+                                uint32_t saltlen, const uint8_t *info,
+                                uint32_t infolen, uint8_t *out);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

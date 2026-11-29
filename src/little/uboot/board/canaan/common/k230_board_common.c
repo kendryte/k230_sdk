@@ -48,7 +48,7 @@
 #include <malloc.h>
 #include <memalign.h>
 #include <u-boot/crc.h>
-
+#include <linux/delay.h>
 //weak
 int mmc_get_env_dev(void)
 {
@@ -73,6 +73,15 @@ enum env_location arch_env_get_location(enum env_operation op, int prio)
         return ENVL_SPINAND;
     }
 	return ENVL_MMC;
+}
+void enter_to_usb_burn_mode(void)
+{
+    printf("now enter to usb burn mode\r\n\n");
+    mdelay(100);
+
+    writel(0x5aa5a55a, (void*)0x80230000);
+    flush_dcache_range(0x80230000,0x80230000+4);
+    writel(0x10001, (void*)SYSCTL_BOOT_BASE_ADDR+0x60);
 }
 #ifndef CONFIG_SPL_BUILD
 int board_early_init_f(void)
@@ -420,5 +429,14 @@ U_BOOT_CMD(
 	"k230_gpio set/get/in/out pin [value]",
 	"k230_gpio set/get/in/out pin [value]"
 );
-
+static int do_2_burn_mode(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+{
+    enter_to_usb_burn_mode();
+    return 0;
+}
+U_BOOT_CMD(
+	reboot_to_upgrade, CONFIG_SYS_MAXARGS, 0, do_2_burn_mode,
+	"k230 reboot and  enter burn mode ",
+	"k230 reboot and  enter burn mode "
+);
 #endif

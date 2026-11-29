@@ -407,21 +407,21 @@ int KdMedia::Impl::DestroyAiAEnc()
     std::unique_lock<std::mutex> lck(ai_aenc_mutex_);
     if (ai_started_)
     {
-        std::cout << "KdMedia::DestroyAiAEnc called, FAILED, stop first!!!" << std::endl;
-        return -1;
-    }
-    if (ai_initialized)
-    {
-        on_aenc_data_ = nullptr;
-        ret = kd_mpi_aenc_destroy_chn(aenc_handle_);
-        if (ret != K_SUCCESS)
-        {
-            printf("kd_mpi_aenc_destroy_chn failed:0x%x\n", ret);
-        }
+        printf("KdMedia::DestroyAiAEnc called, FAILED, stop first!!!");
         return K_FAILED;
-        ai_initialized = false;
     }
-    return 0;
+    if (!ai_initialized) {
+        return K_SUCCESS;
+    }
+    on_aenc_data_ = nullptr;
+    ret = kd_mpi_aenc_destroy_chn(aenc_handle_);
+    if (ret != K_SUCCESS)
+    {
+        printf("kd_mpi_aenc_destroy_chn failed:0x%x\n", ret);
+        return K_FAILED;
+    }
+    ai_initialized = false;
+    return K_SUCCESS;
 }
 
 static k_s32 kd_sample_aenc_bind_ai(k_handle ai_dev, k_handle ai_chn, k_handle aenc_hdl)
@@ -856,8 +856,16 @@ int KdMedia::Impl::SendAudioData(const uint8_t *data, size_t size, uint64_t time
         }
         k_u32 pool_id;
         ret = kd_sample_sys_get_vb_block(&pool_id, &audio_stream_.phys_addr, size, NULL);
-        // check result, TODO
+        if (ret) {
+            return ret;
+        }
         audio_stream_.stream = _sys_mmap(audio_stream_.phys_addr, size);
+        if (audio_stream_.stream != nullptr) {
+            printf("KdMedia::SendAudioData() : _sys_mmap failed\n");
+            kd_sample_sys_release_vb_block(audio_stream_.phys_addr, size);
+            memset(&audio_stream_, 0, sizeof(audio_stream_));
+            return K_FAILED;
+        }
         audio_stream_.len = size;
     }
 

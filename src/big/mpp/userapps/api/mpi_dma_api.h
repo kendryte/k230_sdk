@@ -43,6 +43,8 @@ extern "C" {
 /** \addtogroup     DMA */
 /** @{ */ /** <!-- [DMA] */
 
+void kd_mpi_dma_close_all_fds(void);
+
 /**
  * @brief Set the device attributes of the DMA
  * @param [in] attr

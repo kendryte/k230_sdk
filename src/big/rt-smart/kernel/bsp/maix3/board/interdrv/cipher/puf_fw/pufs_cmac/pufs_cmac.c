@@ -19,16 +19,16 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
+#include "pufs_cmac_internal.h"
+#include "pufs_crypto_internal.h"
+#include "pufs_dma_internal.h"
+#include "pufs_internal.h"
+#include "pufs_ka_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "pufs_internal.h"
-#include "pufs_crypto_internal.h"
-#include "pufs_cmac_internal.h"
-#include "pufs_ka_internal.h"
-#include "pufs_dma_internal.h"
 
-struct pufs_cmac_regs* cmac_regs = NULL;
+struct pufs_cmac_regs *cmac_regs = NULL;
 
 /*****************************************************************************
  * Static variables
@@ -37,7 +37,8 @@ struct pufs_cmac_regs* cmac_regs = NULL;
 /*****************************************************************************
  * Static functions
  ****************************************************************************/
-static bool cmac_check_sgdma_descriptors(pufs_dma_sg_desc_st* descs, uint32_t descs_len)
+static bool cmac_check_sgdma_descriptors(pufs_dma_sg_desc_st *descs,
+                                         uint32_t descs_len)
 {
     if (descs == NULL || descs_len == 0)
         return false;
@@ -49,7 +50,7 @@ static bool cmac_check_sgdma_descriptors(pufs_dma_sg_desc_st* descs, uint32_t de
     return true;
 }
 
-static pufs_status_t cmac_get_cfg(pufs_cmac_ctx* cmac_ctx, uint32_t* cfg)
+static pufs_status_t cmac_get_cfg(pufs_cmac_ctx *cmac_ctx, uint32_t *cfg)
 {
     switch (cmac_ctx->cipher) {
     case AES:
@@ -94,12 +95,10 @@ static pufs_status_t cmac_get_cfg(pufs_cmac_ctx* cmac_ctx, uint32_t* cfg)
  * @param[in] keybits   The key length in bits.
  * @return              SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t cmac_ctx_init(cmac_op op,
-    pufs_cmac_ctx* cmac_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+static pufs_status_t cmac_ctx_init(cmac_op op, pufs_cmac_ctx *cmac_ctx,
+                                   pufs_cipher_t cipher,
+                                   pufs_key_type_t keytype, size_t keyaddr,
+                                   uint32_t keybits)
 {
     pufs_status_t check;
     // abort if cmac_ctx is occupied
@@ -117,7 +116,9 @@ static pufs_status_t cmac_ctx_init(cmac_op op,
         return check;
 
     // check key settings for CMAC
-    if ((keytype != SWKEY) && ((check = keyslot_check(true, keytype, (uint32_t)keyaddr, keybits)) != SUCCESS))
+    if ((keytype != SWKEY) &&
+        ((check = keyslot_check(true, keytype, (uint32_t)keyaddr, keybits)) !=
+         SUCCESS))
         return check;
 
     // initialize for CMAC
@@ -133,7 +134,7 @@ static pufs_status_t cmac_ctx_init(cmac_op op,
     if (keytype != SWKEY)
         cmac_ctx->keyslot = (uint32_t)keyaddr;
     else
-        memcpy(cmac_ctx->key, (const void*)keyaddr, b2B(keybits));
+        memcpy(cmac_ctx->key, (const void *)keyaddr, b2B(keybits));
 
     return SUCCESS;
 }
@@ -147,11 +148,9 @@ static pufs_status_t cmac_ctx_init(cmac_op op,
  * @param[in] last      True if the input for this operation ends
  * @return              SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t ___cmac_ctx_update(pufs_cmac_ctx* cmac_ctx,
-    pufs_dgst_st* md,
-    const uint8_t* msg,
-    uint32_t msglen,
-    bool last)
+static pufs_status_t ___cmac_ctx_update(pufs_cmac_ctx *cmac_ctx,
+                                        pufs_dgst_st *md, const uint8_t *msg,
+                                        uint32_t msglen, bool last)
 {
     uint32_t val32;
     pufs_status_t check;
@@ -163,15 +162,16 @@ static pufs_status_t ___cmac_ctx_update(pufs_cmac_ctx* cmac_ctx,
     if (dma_check_busy_status(NULL))
         return E_BUSY;
 
-    dma_write_data_block_config(cmac_ctx->start ? false : true, last, true, true, 0);
+    dma_write_data_block_config(cmac_ctx->start ? false : true, last, true,
+                                true, 0);
     dma_write_config_0(false, false, false);
 
     if (cmac_ctx->keytype == SWKEY)
         crypto_write_sw_key(cmac_ctx->key, SW_KEY_MAXLEN);
 
-    dma_write_key_config_0(cmac_ctx->keytype,
-        ALGO_TYPE_CMAC, cmac_ctx->keybits,
-        get_key_slot_idx(cmac_ctx->keytype, cmac_ctx->keyslot));
+    dma_write_key_config_0(cmac_ctx->keytype, ALGO_TYPE_CMAC, cmac_ctx->keybits,
+                           get_key_slot_idx(cmac_ctx->keytype,
+                                            cmac_ctx->keyslot));
 
     if (cmac_ctx->start)
         crypto_write_dgst(cmac_ctx->state, DGST_INT_STATE_LEN);
@@ -218,11 +218,9 @@ static pufs_status_t ___cmac_ctx_update(pufs_cmac_ctx* cmac_ctx,
 
     return SUCCESS;
 }
-static pufs_status_t __cmac_ctx_update(pufs_cmac_ctx* cmac_ctx,
-    pufs_dgst_st* md,
-    const uint8_t* msg,
-    uint32_t msglen,
-    bool last)
+static pufs_status_t __cmac_ctx_update(pufs_cmac_ctx *cmac_ctx,
+                                       pufs_dgst_st *md, const uint8_t *msg,
+                                       uint32_t msglen, bool last)
 {
     pufs_status_t ret;
     uint32_t len;
@@ -246,10 +244,8 @@ static pufs_status_t __cmac_ctx_update(pufs_cmac_ctx* cmac_ctx,
  * @see __cmac_ctx_update().
  * @return SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t cmac_ctx_update(cmac_op op,
-    pufs_cmac_ctx* cmac_ctx,
-    const uint8_t* msg,
-    uint32_t msglen)
+static pufs_status_t cmac_ctx_update(cmac_op op, pufs_cmac_ctx *cmac_ctx,
+                                     const uint8_t *msg, uint32_t msglen)
 {
     // check cmac_ctx is owned by CMAC
     if (cmac_ctx->op != op)
@@ -260,27 +256,32 @@ static pufs_status_t cmac_ctx_update(cmac_op op,
 
     pufs_status_t check = SUCCESS;
     blsegs segs = segment(cmac_ctx->buff, cmac_ctx->buflen, msg, msglen,
-        CMAC_BLOCK_SIZE, cmac_ctx->minlen);
+                          CMAC_BLOCK_SIZE, cmac_ctx->minlen);
     cmac_ctx->buflen = 0;
 
     for (uint32_t i = 0; i < segs.nsegs; i++) {
         if (segs.seg[i].process) // process
         {
             if ((check = __cmac_ctx_update(cmac_ctx, NULL, segs.seg[i].addr,
-                     segs.seg[i].len, false))
-                != SUCCESS) {
+                                           segs.seg[i].len, false)) !=
+                SUCCESS) {
                 // release cmac context
                 cmac_ctx->op = CMAC_AVAILABLE;
                 return check;
             }
         } else // keep in the internal buffer
         {
-            if ((segs.seg[i].addr == cmac_ctx->buff) && (cmac_ctx->buflen == 0)) { // skip copy what already in the right place
+            if ((segs.seg[i].addr == cmac_ctx->buff) &&
+                (cmac_ctx->buflen ==
+                 0)) { // skip copy what already in the right place
                 cmac_ctx->buflen += segs.seg[i].len;
             } else // copy into the buffer
             {
-                if (lwp_get_from_user(cmac_ctx->buff + cmac_ctx->buflen, (void*)segs.seg[i].addr, segs.seg[i].len) == 0)
-                    memcpy(cmac_ctx->buff + cmac_ctx->buflen, segs.seg[i].addr, segs.seg[i].len);
+                if (lwp_get_from_user(cmac_ctx->buff + cmac_ctx->buflen,
+                                      (void *)segs.seg[i].addr,
+                                      segs.seg[i].len) == 0)
+                    memcpy(cmac_ctx->buff + cmac_ctx->buflen, segs.seg[i].addr,
+                           segs.seg[i].len);
                 cmac_ctx->buflen += segs.seg[i].len;
             }
         }
@@ -288,17 +289,17 @@ static pufs_status_t cmac_ctx_update(cmac_op op,
 
     return SUCCESS;
 }
-static pufs_status_t cmac_ctx_sg_append(cmac_op op,
-    pufs_cmac_ctx* cmac_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+static pufs_status_t cmac_ctx_sg_append(cmac_op op, pufs_cmac_ctx *cmac_ctx,
+                                        pufs_dma_sg_desc_st *descs,
+                                        uint32_t descs_len, bool last)
 {
     uint32_t cmac_cfg;
     pufs_status_t check;
-    pufs_dma_sg_internal_desc_st* desc;
-    pufs_dma_dsc_attr_st* attr;
-    pufs_dma_sg_desc_opts_st opts = { .offset = 0x0, .done_interrupt = false, .done_pause = false };
+    pufs_dma_sg_internal_desc_st *desc;
+    pufs_dma_dsc_attr_st *attr;
+    pufs_dma_sg_desc_opts_st opts = {.offset = 0x0,
+                                     .done_interrupt = false,
+                                     .done_pause = false};
 
     if (cmac_ctx->op != op)
         return E_UNAVAIL;
@@ -311,7 +312,8 @@ static pufs_status_t cmac_ctx_sg_append(cmac_op op,
         cmac_ctx->crypto_io_ctx = crypto_new_crypto_io_ctx();
 
         if (cmac_ctx->keytype == SWKEY)
-            crypto_io_write_sw_key(cmac_ctx->crypto_io_ctx, cmac_ctx->key, SW_KEY_MAXLEN);
+            crypto_io_write_sw_key(cmac_ctx->crypto_io_ctx, cmac_ctx->key,
+                                   SW_KEY_MAXLEN);
     }
 
     desc = dma_sg_new_read_ctx_descriptor((uintptr_t)cmac_ctx->crypto_io_ctx);
@@ -333,11 +335,13 @@ static pufs_status_t cmac_ctx_sg_append(cmac_op op,
         else
             opts.tail = false;
 
-        dma_sg_desc_write_addr(desc, descs[index].write_addr, descs[index].read_addr, descs[index].length);
+        dma_sg_desc_write_addr(desc, descs[index].write_addr,
+                               descs[index].read_addr, descs[index].length);
         dma_sg_desc_write_dsc_config(desc, attr, &opts);
-        dma_sg_desc_write_key_config(desc, cmac_ctx->keytype,
-            ALGO_TYPE_CMAC, cmac_ctx->keybits,
-            get_key_slot_idx(cmac_ctx->keytype, cmac_ctx->keyslot));
+        dma_sg_desc_write_key_config(desc, cmac_ctx->keytype, ALGO_TYPE_CMAC,
+                                     cmac_ctx->keybits,
+                                     get_key_slot_idx(cmac_ctx->keytype,
+                                                      cmac_ctx->keyslot));
         dma_sg_desc_write_crypto_config(desc, cmac_cfg, 0x0);
 
         dma_sg_desc_append_to_list(desc);
@@ -352,8 +356,7 @@ static pufs_status_t cmac_ctx_sg_append(cmac_op op,
     return SUCCESS;
 }
 
-static pufs_status_t cmac_ctx_sg_done(pufs_cmac_ctx* cmac_ctx,
-    pufs_dgst_st* md)
+static pufs_status_t cmac_ctx_sg_done(pufs_cmac_ctx *cmac_ctx, pufs_dgst_st *md)
 {
     switch (cmac_ctx->cipher) {
     case AES:
@@ -378,9 +381,8 @@ static pufs_status_t cmac_ctx_sg_done(pufs_cmac_ctx* cmac_ctx,
  * @see __cmac_ctx_update().
  * @return SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t cmac_ctx_final(cmac_op op,
-    pufs_cmac_ctx* cmac_ctx,
-    pufs_dgst_st* md)
+static pufs_status_t cmac_ctx_final(cmac_op op, pufs_cmac_ctx *cmac_ctx,
+                                    pufs_dgst_st *md)
 {
     pufs_status_t check = SUCCESS;
 
@@ -393,7 +395,7 @@ static pufs_status_t cmac_ctx_final(cmac_op op,
         check = E_FIRMWARE;
     else
         check = __cmac_ctx_update(cmac_ctx, md, cmac_ctx->buff,
-            cmac_ctx->buflen, true);
+                                  cmac_ctx->buflen, true);
 
     cmac_ctx->op = CMAC_AVAILABLE;
     return check;
@@ -404,16 +406,16 @@ static pufs_status_t cmac_ctx_final(cmac_op op,
  ****************************************************************************/
 void pufs_cmac_module_init(uint32_t cmac_offset)
 {
-    cmac_regs = (struct pufs_cmac_regs*)(pufs_context.base_addr + cmac_offset);
+    cmac_regs = (struct pufs_cmac_regs *)(pufs_context.base_addr + cmac_offset);
     version_check(CMAC_VERSION, cmac_regs->version);
     LOG_INFO("%s", "CMAC module is initialized");
 }
 /**
  * pufs_cmac_ctx_new()
  */
-pufs_cmac_ctx* pufs_cmac_ctx_new(void)
+pufs_cmac_ctx *pufs_cmac_ctx_new(void)
 {
-    pufs_cmac_ctx* ret;
+    pufs_cmac_ctx *ret;
 
     ret = malloc(sizeof(pufs_cmac_ctx));
     if (ret != NULL) {
@@ -426,7 +428,7 @@ pufs_cmac_ctx* pufs_cmac_ctx_new(void)
 /**
  * pufs_cmac_ctx_free()
  */
-void pufs_cmac_ctx_free(pufs_cmac_ctx* cmac_ctx)
+void pufs_cmac_ctx_free(pufs_cmac_ctx *cmac_ctx)
 {
     if (cmac_ctx != NULL) {
         memset(cmac_ctx, 0, sizeof(pufs_cmac_ctx));
@@ -437,40 +439,37 @@ void pufs_cmac_ctx_free(pufs_cmac_ctx* cmac_ctx)
 /**
  * _pufs_cmac_init()
  */
-pufs_status_t _pufs_cmac_init(pufs_cmac_ctx* cmac_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+pufs_status_t _pufs_cmac_init(pufs_cmac_ctx *cmac_ctx, pufs_cipher_t cipher,
+                              pufs_key_type_t keytype, size_t keyaddr,
+                              uint32_t keybits)
 {
-    return cmac_ctx_init(CMAC_CMAC, cmac_ctx, cipher, keytype, keyaddr, keybits);
+    return cmac_ctx_init(CMAC_CMAC, cmac_ctx, cipher, keytype, keyaddr,
+                         keybits);
 }
 /**
  * pufs_cmac_upadte()
  */
-pufs_status_t pufs_cmac_update(pufs_cmac_ctx* cmac_ctx,
-    const uint8_t* msg,
-    uint32_t msglen)
+pufs_status_t pufs_cmac_update(pufs_cmac_ctx *cmac_ctx, const uint8_t *msg,
+                               uint32_t msglen)
 {
     return cmac_ctx_update(CMAC_CMAC, cmac_ctx, msg, msglen);
 }
 /**
  * pufs_cmac_final()
  */
-pufs_status_t pufs_cmac_final(pufs_cmac_ctx* cmac_ctx, pufs_dgst_st* md)
+pufs_status_t pufs_cmac_final(pufs_cmac_ctx *cmac_ctx, pufs_dgst_st *md)
 {
     return cmac_ctx_final(CMAC_CMAC, cmac_ctx, md);
 }
 
-pufs_status_t pufs_cmac_sg_append(pufs_cmac_ctx* cmac_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_cmac_sg_append(pufs_cmac_ctx *cmac_ctx,
+                                  pufs_dma_sg_desc_st *descs,
+                                  uint32_t descs_len, bool last)
 {
     return cmac_ctx_sg_append(CMAC_CMAC, cmac_ctx, descs, descs_len, last);
 }
 
-pufs_status_t pufs_cmac_sg_done(pufs_cmac_ctx* cmac_ctx, pufs_dgst_st* md)
+pufs_status_t pufs_cmac_sg_done(pufs_cmac_ctx *cmac_ctx, pufs_dgst_st *md)
 {
     return cmac_ctx_sg_done(cmac_ctx, md);
 }
@@ -478,19 +477,16 @@ pufs_status_t pufs_cmac_sg_done(pufs_cmac_ctx* cmac_ctx, pufs_dgst_st* md)
 /**
  * _pufs_cmac()
  */
-pufs_status_t _pufs_cmac(pufs_dgst_st* md,
-    const uint8_t* msg,
-    uint32_t msglen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+pufs_status_t _pufs_cmac(pufs_dgst_st *md, const uint8_t *msg, uint32_t msglen,
+                         pufs_cipher_t cipher, pufs_key_type_t keytype,
+                         size_t keyaddr, uint32_t keybits)
 {
     pufs_status_t check;
-    pufs_cmac_ctx cmac_ctx = { .op = CMAC_AVAILABLE };
+    pufs_cmac_ctx cmac_ctx = {.op = CMAC_AVAILABLE};
 
     // Call I-U-F model
-    if ((check = _pufs_cmac_init(&cmac_ctx, cipher, keytype, keyaddr, keybits)) != SUCCESS)
+    if ((check = _pufs_cmac_init(&cmac_ctx, cipher, keytype, keyaddr,
+                                 keybits)) != SUCCESS)
         return check;
     if ((check = pufs_cmac_update(&cmac_ctx, msg, msglen)) != SUCCESS)
         return check;

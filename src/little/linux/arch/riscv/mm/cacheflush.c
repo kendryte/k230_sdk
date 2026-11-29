@@ -103,6 +103,7 @@ void dma_wbinv_range(unsigned long start, unsigned long end)
 
 	sync_is();
 }
+EXPORT_SYMBOL_GPL(dma_wbinv_range);
 
 void dma_wb_range(unsigned long start, unsigned long end)
 {
@@ -116,6 +117,7 @@ void dma_wb_range(unsigned long start, unsigned long end)
 
 	sync_is();
 }
+EXPORT_SYMBOL_GPL(dma_wb_range);
 
 void dma_inv_range(unsigned long start, unsigned long end)
 {
@@ -129,6 +131,7 @@ void dma_inv_range(unsigned long start, unsigned long end)
 
 	sync_is();
 }
+EXPORT_SYMBOL_GPL(dma_inv_range);
 
 void dcache_wb_range(unsigned long start, unsigned long end)
 {
@@ -145,8 +148,9 @@ void dcache_wb_range(unsigned long start, unsigned long end)
                      : "memory");         /* a6 = a5(i) */
         asm volatile(".long 0x0257800b"); /* dcache.cva a6 */
     }
+	asm volatile("fence iorw, iorw");
 }
-
+EXPORT_SYMBOL_GPL(dcache_wb_range);
 void dcache_inv_range(unsigned long start, unsigned long end)
 {
     unsigned long i = start & ~(L1_CACHE_BYTES - 1);
@@ -158,8 +162,9 @@ void dcache_inv_range(unsigned long start, unsigned long end)
                      : "memory");         /* a6 = a5(i) */
         asm volatile(".long 0x0268000b"); /* dcache.iva a6 */
     }
+	asm volatile("fence iorw, iorw");
 }
-
+EXPORT_SYMBOL_GPL(dcache_inv_range);
 void dcache_wbinv_range(unsigned long start, unsigned long end)
 {
     unsigned long i = start & ~(L1_CACHE_BYTES - 1);
@@ -171,7 +176,10 @@ void dcache_wbinv_range(unsigned long start, unsigned long end)
                      : "memory");         /* a6 = a5(i) */
         asm volatile(".long 0x0278000b"); /* dcache.civa a6 */
     }
+	asm volatile("fence iorw, iorw");
 }
+EXPORT_SYMBOL_GPL(dcache_wbinv_range);
+
 
 
 #define THEAD_VENDOR_ID       0x5b7

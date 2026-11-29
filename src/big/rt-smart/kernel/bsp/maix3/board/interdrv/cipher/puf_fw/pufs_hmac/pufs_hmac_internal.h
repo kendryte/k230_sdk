@@ -23,40 +23,40 @@
 #define __PUFS_HMAC_INTERNAL_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-#include <stddef.h>
-#include <stdbool.h>
-#include "pufs_hmac.h"
-#include "pufs_crypto_regs.h"
-#include "pufs_hmac_regs.h"
-#include "pufs_hmac_regs.h"
 #include "pufs_crypto_internal.h"
+#include "pufs_crypto_regs.h"
+#include "pufs_hmac.h"
+#include "pufs_hmac_regs.h"
+#include <stdbool.h>
+#include <stddef.h>
 
-/*****************************************************************************
- * Macros
- ****************************************************************************/
+    /*****************************************************************************
+     * Macros
+     ****************************************************************************/
 
 #define HMAC_VERSION 0x31393800
 
-/*****************************************************************************
- * Variables
- ****************************************************************************/
+    /*****************************************************************************
+     * Variables
+     ****************************************************************************/
 
-extern struct pufs_hmac_regs *hmac_regs;
+    extern struct pufs_hmac_regs *hmac_regs;
 
-/*****************************************************************************
- * Enumerations
- ****************************************************************************/
-/**
- * enum type for hash/HMAC context protection
- */
-typedef enum {
-    HMAC_AVAILABLE,
-    HMAC_HASH,
-    HMAC_HMAC,
-} hmac_op;
+    /*****************************************************************************
+     * Enumerations
+     ****************************************************************************/
+    /**
+     * enum type for hash/HMAC context protection
+     */
+    typedef enum {
+        HMAC_AVAILABLE,
+        HMAC_HASH,
+        HMAC_HMAC,
+    } hmac_op;
 
 /*****************************************************************************
  * Structures
@@ -74,23 +74,22 @@ typedef enum {
  *  7. buffer for incomplete-block input: buff, buflen
  */
 #define HMAC_BLOCK_MAXLEN 128
-struct pufs_hmac_context
-{
-    uint8_t buff[HMAC_BLOCK_MAXLEN];
-    uint8_t key[HMAC_BLOCK_MAXLEN];
-    uint8_t state[DGST_INT_STATE_LEN];
-    uint32_t buflen;
-    uint32_t keybits;
-    uint32_t minlen;
-    uint32_t curlen;
-    uint32_t keyslot;
-    uint32_t blocklen;
-    pufs_key_type_t keytype;
-    hmac_op op;
-    pufs_hash_t hash;
-    bool start;
-    pufs_crypto_io_ctx_st *crypto_io_ctx;
-};
+    struct pufs_hmac_context {
+        uint8_t buff[HMAC_BLOCK_MAXLEN];
+        uint8_t key[HMAC_BLOCK_MAXLEN];
+        uint8_t state[DGST_INT_STATE_LEN];
+        uint32_t buflen;
+        uint32_t keybits;
+        uint32_t minlen;
+        uint32_t curlen;
+        uint32_t keyslot;
+        uint32_t blocklen;
+        pufs_key_type_t keytype;
+        hmac_op op;
+        pufs_hash_t hash;
+        bool start;
+        pufs_crypto_io_ctx_st *crypto_io_ctx;
+    };
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

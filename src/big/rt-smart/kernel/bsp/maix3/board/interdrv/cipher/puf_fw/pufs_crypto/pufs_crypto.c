@@ -19,14 +19,14 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
+#include "pufs_crypto_internal.h"
+#include "pufs_dma_internal.h"
+#include "pufs_internal.h"
+#include "pufs_reg_ctrl.h"
 #include <stdio.h>
 #include <string.h>
-#include "pufs_reg_ctrl.h"
-#include "pufs_internal.h"
-#include "pufs_dma_internal.h"
-#include "pufs_crypto_internal.h"
 
-volatile struct pufs_crypto_regs* crypto_regs = NULL;
+volatile struct pufs_crypto_regs *crypto_regs = NULL;
 static uint8_t crypto_io_ctx_bitmap = 0x0;
 
 /*****************************************************************************
@@ -34,9 +34,9 @@ static uint8_t crypto_io_ctx_bitmap = 0x0;
  ****************************************************************************/
 
 // note: due to the 32bit bus, the length of src MUST be a multiple of 4
-static void write_data(uint32_t* dst, uint8_t* src, size_t length, bool le)
+static void write_data(uint32_t *dst, uint8_t *src, size_t length, bool le)
 {
-    uint32_t* src32 = (uint32_t*)src;
+    uint32_t *src32 = (uint32_t *)src;
     length = length / 4;
 
     for (size_t i = 0; i < length; ++i) {
@@ -47,10 +47,11 @@ static void write_data(uint32_t* dst, uint8_t* src, size_t length, bool le)
     }
 }
 
-// Assume it is always valid to read (length / byte_per_word) + 1 words from src address.
-static void read_data(uint8_t* dst, uint32_t* src, size_t length, bool le)
+// Assume it is always valid to read (length / byte_per_word) + 1 words from src
+// address.
+static void read_data(uint8_t *dst, uint32_t *src, size_t length, bool le)
 {
-    uint32_t* dst32 = (uint32_t*)dst;
+    uint32_t *dst32 = (uint32_t *)dst;
     uint32_t word_nums = 0, rest = 0, last_word;
     word_nums = length / 4;
     rest = length % 4;
@@ -72,7 +73,8 @@ static void read_data(uint8_t* dst, uint32_t* src, size_t length, bool le)
     }
 }
 
-static pufs_status_t crypto_check_algo_support(uint32_t mask, pufs_cipher_t cipher, uint32_t keybits)
+static pufs_status_t
+crypto_check_algo_support(uint32_t mask, pufs_cipher_t cipher, uint32_t keybits)
 {
     uint32_t feature = crypto_regs->feature;
 
@@ -119,93 +121,98 @@ static pufs_status_t crypto_check_algo_support(uint32_t mask, pufs_cipher_t ciph
 
 void pufs_crypto_module_init(uintptr_t crypto_offset)
 {
-    crypto_regs = (struct pufs_crypto_regs*)(pufs_context.base_addr + crypto_offset);
+    crypto_regs =
+        (struct pufs_crypto_regs *)(pufs_context.base_addr + crypto_offset);
     version_check(CRYPTO_VERSION, crypto_regs->version);
 }
 
 void _crypto_write_regs(uint32_t offset, uint32_t index, uint32_t value)
 {
-    *((uint32_t*)(((uintptr_t)crypto_regs) + offset + index)) = value;
+    *((uint32_t *)(((uintptr_t)crypto_regs) + offset + index)) = value;
 }
 
-pufs_status_t crypto_write_sw_key(uint8_t* key, size_t length)
+pufs_status_t crypto_write_sw_key(uint8_t *key, size_t length)
 {
     if (length > SW_KEY_MAXLEN)
         return E_INVALID;
 
-    write_data((uint32_t*)crypto_regs->sw_key, key, length, true);
+    write_data((uint32_t *)crypto_regs->sw_key, key, length, true);
     return SUCCESS;
 }
 
-pufs_status_t crypto_io_write_sw_key(pufs_crypto_io_ctx_st* ctx, uint8_t* key, size_t length)
+pufs_status_t crypto_io_write_sw_key(pufs_crypto_io_ctx_st *ctx, uint8_t *key,
+                                     size_t length)
 {
     if (length > SW_KEY_MAXLEN)
         return E_INVALID;
 
-    write_data((uint32_t*)ctx->swkey, key, length, false);
+    write_data((uint32_t *)ctx->swkey, key, length, false);
     return SUCCESS;
 }
 
-pufs_status_t crypto_write_iv(uint8_t* iv, size_t length)
+pufs_status_t crypto_write_iv(uint8_t *iv, size_t length)
 {
     if (length > IV_MAXLEN)
         return E_INVALID;
 
-    write_data((uint32_t*)crypto_regs->iv, iv, length, true);
+    write_data((uint32_t *)crypto_regs->iv, iv, length, true);
     return SUCCESS;
 }
 
-pufs_status_t crypto_io_write_iv(pufs_crypto_io_ctx_st* ctx, uint8_t* iv, size_t length)
+pufs_status_t crypto_io_write_iv(pufs_crypto_io_ctx_st *ctx, uint8_t *iv,
+                                 size_t length)
 {
     if (length > IV_MAXLEN)
         return E_INVALID;
 
-    write_data((uint32_t*)ctx->iv, iv, length, false);
+    write_data((uint32_t *)ctx->iv, iv, length, false);
     return SUCCESS;
 }
 
-pufs_status_t crypto_read_iv(uint8_t* out, size_t length)
+pufs_status_t crypto_read_iv(uint8_t *out, size_t length)
 {
     length = length < IV_MAXLEN ? length : IV_MAXLEN;
-    read_data(out, (void*)crypto_regs->iv_out, length, true);
+    read_data(out, (void *)crypto_regs->iv_out, length, true);
     return SUCCESS;
 }
 
-void crypto_io_read_iv(pufs_crypto_io_ctx_st* ctx, uint8_t* out, size_t length)
+void crypto_io_read_iv(pufs_crypto_io_ctx_st *ctx, uint8_t *out, size_t length)
 {
     length = length < IV_MAXLEN ? length : IV_MAXLEN;
-    read_data(out, (void*)ctx->iv, length, false);
+    read_data(out, (void *)ctx->iv, length, false);
 }
 
-pufs_status_t crypto_write_dgst(uint8_t* dgst, size_t length)
+pufs_status_t crypto_write_dgst(uint8_t *dgst, size_t length)
 {
     if (length > DGST_INT_STATE_LEN)
         return E_INVALID;
 
-    write_data((uint32_t*)crypto_regs->dgst_in, dgst, length, true);
+    write_data((uint32_t *)crypto_regs->dgst_in, dgst, length, true);
     return SUCCESS;
 }
 
-pufs_status_t crypto_io_write_dgst(pufs_crypto_io_ctx_st* ctx, uint8_t* dgst, size_t length)
+pufs_status_t crypto_io_write_dgst(pufs_crypto_io_ctx_st *ctx, uint8_t *dgst,
+                                   size_t length)
 {
     if (length > DGST_INT_STATE_LEN)
         return E_INVALID;
 
-    write_data((uint32_t*)ctx->dgst, dgst, length, false);
+    write_data((uint32_t *)ctx->dgst, dgst, length, false);
     return SUCCESS;
 }
 
 // note: due to the 32bit bus, the length of src MUST be a multiple of 4
-void crypto_read_dgest(uint8_t* out, size_t length)
+void crypto_read_dgest(uint8_t *out, size_t length)
 {
     length = length < DGST_INT_STATE_LEN ? length : DGST_INT_STATE_LEN;
-    read_data(out, (void*)crypto_regs->dgst_out, length, true);
+    read_data(out, (void *)crypto_regs->dgst_out, length, true);
 }
 
-void crypto_io_read_dgest(pufs_crypto_io_ctx_st* ctx, uint8_t* out, size_t length)
+void crypto_io_read_dgest(pufs_crypto_io_ctx_st *ctx, uint8_t *out,
+                          size_t length)
 {
     length = length < DGST_INT_STATE_LEN ? length : DGST_INT_STATE_LEN;
-    read_data(out, (void*)ctx->dgst, length, false);
+    read_data(out, (void *)ctx->dgst, length, false);
 }
 
 pufs_status_t crypto_check_ccm_algo(pufs_cipher_t cipher, uint32_t keybits)
@@ -220,7 +227,8 @@ pufs_status_t crypto_check_cmac_algo(pufs_cipher_t cipher, uint32_t keybits)
 
 pufs_status_t crypto_check_sp38a_algo(pufs_cipher_t cipher, uint32_t keybits)
 {
-    return crypto_check_algo_support(CRYPTO_FEATURE_SP38A_MASK, cipher, keybits);
+    return crypto_check_algo_support(CRYPTO_FEATURE_SP38A_MASK, cipher,
+                                     keybits);
 }
 
 pufs_status_t crypto_check_sp38d_algo(pufs_cipher_t cipher, uint32_t keybits)
@@ -235,15 +243,18 @@ pufs_status_t crypto_check_sp38e_algo(pufs_cipher_t cipher, uint32_t keybits)
 
 pufs_status_t crypto_check_chacha_algo(uint32_t keybits)
 {
-    return crypto_check_algo_support(CRYPTO_FEATURE_CHACHA_MASK, CHACHA, keybits);
+    return crypto_check_algo_support(CRYPTO_FEATURE_CHACHA_MASK, CHACHA,
+                                     keybits);
 }
 
-pufs_crypto_io_ctx_st* crypto_new_crypto_io_ctx(void)
+pufs_crypto_io_ctx_st *crypto_new_crypto_io_ctx(void)
 {
     uint32_t index;
     uint64_t addr;
 
-    for (index = 0; index < CRYPTO_IO_CTX_NUM && (crypto_io_ctx_bitmap & (1 << index)) != 0; index++)
+    for (index = 0; index < CRYPTO_IO_CTX_NUM &&
+                    (crypto_io_ctx_bitmap & (1 << index)) != 0;
+         index++)
         ;
 
     if (index == CRYPTO_IO_CTX_NUM) {
@@ -253,20 +264,25 @@ pufs_crypto_io_ctx_st* crypto_new_crypto_io_ctx(void)
 
     crypto_io_ctx_bitmap |= (1 << index);
 
-    // FIXME: To handle virtual address to physical address translation, we simply use parts of memory area of descriptor.
-    // Change it if we have a better translation way.
-    addr = VIRT_ADDR(sg_mem.base_addr + (DEFAULT_DESC_MEM_SIZE - (CRYPTO_IO_CTX_SIZE * (index + 1))));
-    memset((void*)addr, 0x0, CRYPTO_IO_CTX_SIZE);
+    // FIXME: To handle virtual address to physical address translation, we
+    // simply use parts of memory area of descriptor. Change it if we have a
+    // better translation way.
+    addr = VIRT_ADDR(sg_mem.base_addr + (DEFAULT_DESC_MEM_SIZE -
+                                         (CRYPTO_IO_CTX_SIZE * (index + 1))));
+    memset((void *)addr, 0x0, CRYPTO_IO_CTX_SIZE);
 
-    return (pufs_crypto_io_ctx_st*)addr;
+    return (pufs_crypto_io_ctx_st *)addr;
 }
 
-void crypto_free_crypto_io_ctx(pufs_crypto_io_ctx_st* crypto_ctx)
+void crypto_free_crypto_io_ctx(pufs_crypto_io_ctx_st *crypto_ctx)
 {
     uint32_t index;
 
-    // FIXME: To handle virtual address to physical address translation, we simply use parts of memory area of descriptor.
-    // Change it if we have a better translation way.
-    index = ((sg_mem.base_addr + DEFAULT_DESC_MEM_SIZE) - PHY_ADDR((uintptr_t)crypto_ctx)) / CRYPTO_IO_CTX_SIZE;
+    // FIXME: To handle virtual address to physical address translation, we
+    // simply use parts of memory area of descriptor. Change it if we have a
+    // better translation way.
+    index = ((sg_mem.base_addr + DEFAULT_DESC_MEM_SIZE) -
+             PHY_ADDR((uintptr_t)crypto_ctx)) /
+            CRYPTO_IO_CTX_SIZE;
     crypto_io_ctx_bitmap &= ~(1 << (index - 1));
 }

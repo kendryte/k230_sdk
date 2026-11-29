@@ -18,7 +18,7 @@
 #include "mount.h"
 #include "nfs.h"
 
-#define DFS_NFS_MAX_MTU  0x540
+#define DFS_NFS_MAX_MTU  0x400
 
 #ifdef _WIN32
 #define strtok_r strtok_s

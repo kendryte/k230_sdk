@@ -23,107 +23,106 @@
 #define __PUFS_SP38D_INTERNAL_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
+#include "pufs_crypto_internal.h"
 #include "pufs_sp38d.h"
 #include "pufs_sp38d_regs.h"
-#include "pufs_crypto_internal.h"
 
-/*****************************************************************************
- * Macros
- ****************************************************************************/
+    /*****************************************************************************
+     * Macros
+     ****************************************************************************/
 
 #define SP38D_VERSION 0x33384401
 
-/*****************************************************************************
- * Variables
- ****************************************************************************/
+    /*****************************************************************************
+     * Variables
+     ****************************************************************************/
 
-extern struct pufs_sp38d_regs *sp38d_regs;
+    extern struct pufs_sp38d_regs *sp38d_regs;
 
-/*****************************************************************************
- * Enumerations
- ****************************************************************************/
-/**
- * enum type for GCM input
- */
-typedef enum {
-    SP38D_NONE,
-    SP38D_AAD,
-    SP38D_TEXT,
-} sp38d_stage;
-/**
- * enum type for GCM context protection
- */
-typedef enum {
-    SP38D_AVAILABLE,
-    SP38D_GHASH,
-    SP38D_GCM,
-    SP38D_GMAC,
-} sp38d_op;
+    /*****************************************************************************
+     * Enumerations
+     ****************************************************************************/
+    /**
+     * enum type for GCM input
+     */
+    typedef enum {
+        SP38D_NONE,
+        SP38D_AAD,
+        SP38D_TEXT,
+    } sp38d_stage;
+    /**
+     * enum type for GCM context protection
+     */
+    typedef enum {
+        SP38D_AVAILABLE,
+        SP38D_GHASH,
+        SP38D_GCM,
+        SP38D_GMAC,
+    } sp38d_op;
 
-/*****************************************************************************
- * Structures
- ****************************************************************************/
-/**
- * structure for context of block cipher GCM mode (128-bit block size)
- *
- * This structure keeps necessary information to trigger SP38D HW, including
- *  1. operation (AVAILABLE, GCM): op
- *  2. encryption or decryption: encrypt
- *  3. block cipher algotithm: cipher
- *  4. key information for AES: key, keybits, keyslot, keytype
- *  5. translated initial vector J_0: j0
- *  6. minimum byte length of the last input data: minlen
- *  7. buffer for incomplete-block input: buff, buflen
- *  8. intermediate ghash value: ghash
- *  9. input bit lengths: aadbits, inbits
- */
-struct pufs_sp38d_context
-{
-    uint64_t aadbits;
-    uint64_t inbits;
-    uint8_t buff[BC_BLOCK_SIZE];
-    uint8_t key[SW_KEY_MAXLEN];
-    uint8_t j0[BC_BLOCK_SIZE];
-    uint8_t ghash[BC_BLOCK_SIZE];
-    uint32_t buflen;
-    uint32_t keybits;
-    uint32_t minlen;
-    uint32_t keyslot;
-    uint32_t incj0;
-    pufs_key_type_t keytype;
-    sp38d_op op;
-    sp38d_stage stage;
-    pufs_cipher_t cipher;
-    bool encrypt;
-    bool start;
+    /*****************************************************************************
+     * Structures
+     ****************************************************************************/
+    /**
+     * structure for context of block cipher GCM mode (128-bit block size)
+     *
+     * This structure keeps necessary information to trigger SP38D HW, including
+     *  1. operation (AVAILABLE, GCM): op
+     *  2. encryption or decryption: encrypt
+     *  3. block cipher algotithm: cipher
+     *  4. key information for AES: key, keybits, keyslot, keytype
+     *  5. translated initial vector J_0: j0
+     *  6. minimum byte length of the last input data: minlen
+     *  7. buffer for incomplete-block input: buff, buflen
+     *  8. intermediate ghash value: ghash
+     *  9. input bit lengths: aadbits, inbits
+     */
+    struct pufs_sp38d_context {
+        uint64_t aadbits;
+        uint64_t inbits;
+        uint8_t buff[BC_BLOCK_SIZE];
+        uint8_t key[SW_KEY_MAXLEN];
+        uint8_t j0[BC_BLOCK_SIZE];
+        uint8_t ghash[BC_BLOCK_SIZE];
+        uint32_t buflen;
+        uint32_t keybits;
+        uint32_t minlen;
+        uint32_t keyslot;
+        uint32_t incj0;
+        pufs_key_type_t keytype;
+        sp38d_op op;
+        sp38d_stage stage;
+        pufs_cipher_t cipher;
+        bool encrypt;
+        bool start;
 
-    pufs_crypto_io_ctx_st *crypto_io_ctx;
-};
+        pufs_crypto_io_ctx_st *crypto_io_ctx;
+    };
 
-/*****************************************************************************
- * Internal functions
- ****************************************************************************/
-/**
- * @brief SP38D GDLE preparation
- *
- * @param[in] sp38d_ctx  SP38D context.
- * @param[in] out        The pointer to the output for register setting.
- * @param[in] inlen      The input text length in bytes.
- * @return               SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_gdle_gcm_prepare(pufs_sp38d_ctx* sp38d_ctx,
-                                    const uint8_t* out,
-                                    uint32_t inlen);
-/**
- * @brief SP38D GDLE post-processing
- *
- * @param[in] sp38d_ctx  SP38D context.
- * @return               SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_gdle_gcm_postproc(pufs_sp38d_ctx* sp38d_ctx);
+    /*****************************************************************************
+     * Internal functions
+     ****************************************************************************/
+    /**
+     * @brief SP38D GDLE preparation
+     *
+     * @param[in] sp38d_ctx  SP38D context.
+     * @param[in] out        The pointer to the output for register setting.
+     * @param[in] inlen      The input text length in bytes.
+     * @return               SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_gdle_gcm_prepare(pufs_sp38d_ctx *sp38d_ctx,
+                                        const uint8_t *out, uint32_t inlen);
+    /**
+     * @brief SP38D GDLE post-processing
+     *
+     * @param[in] sp38d_ctx  SP38D context.
+     * @return               SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_gdle_gcm_postproc(pufs_sp38d_ctx *sp38d_ctx);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

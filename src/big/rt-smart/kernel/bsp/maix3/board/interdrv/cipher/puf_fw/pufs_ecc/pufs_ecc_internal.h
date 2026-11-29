@@ -23,32 +23,34 @@
 #define __PUFS_ECC_INTERNAL_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-#include <stddef.h>
 #include "pufs_ecc.h"
+#include <stddef.h>
 
-/*****************************************************************************
- * Internal functions
- ****************************************************************************/
-/**
- * @brief Reverse byte order of an array of specific length
- *
- * @param dst The pointer to the space for reversed data store
- * @param src The pointer to the data to be reversed
- * @param len The length of the data to be reversed
- */
-void reverse(uint8_t* dst, const uint8_t* src, size_t len);
-/**
- * @brief Prepare the number retrieved from the hash value for ECDSA
- *
- * @param name The elliptic curve name
- * @param z The number
- * @param md The hash value
- * @param mdlen The hash length
- */
-void get_z(pufs_ec_name_t name, uint8_t* z, const uint8_t* md, size_t mdlen);
+    /*****************************************************************************
+     * Internal functions
+     ****************************************************************************/
+    /**
+     * @brief Reverse byte order of an array of specific length
+     *
+     * @param dst The pointer to the space for reversed data store
+     * @param src The pointer to the data to be reversed
+     * @param len The length of the data to be reversed
+     */
+    void reverse(uint8_t *dst, const uint8_t *src, size_t len);
+    /**
+     * @brief Prepare the number retrieved from the hash value for ECDSA
+     *
+     * @param name The elliptic curve name
+     * @param z The number
+     * @param md The hash value
+     * @param mdlen The hash length
+     */
+    void get_z(pufs_ec_name_t name, uint8_t *z, const uint8_t *md,
+               size_t mdlen);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

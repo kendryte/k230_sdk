@@ -893,6 +893,9 @@ static void i2c_read(k_s32 argc, char** argv)
         case 3:
             i2c_info.i2c_name = "i2c3";
             break;
+        case 4:
+            i2c_info.i2c_name = "i2c4";
+            break;
         default:
             rt_kprintf("i2c id error\n");
             return;
@@ -951,6 +954,9 @@ static void i2c_write(k_s32 argc, char** argv)
             break;
         case 3:
             i2c_info.i2c_name = "i2c3";
+            break;
+        case 4:
+            i2c_info.i2c_name = "i2c4";
             break;
         default:
             rt_kprintf("i2c id error\n");

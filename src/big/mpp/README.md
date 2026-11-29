@@ -16,7 +16,7 @@ mpp(Media Process Platform 媒体处理平台)是嘉楠科技开发的一整套�
 
 - 编译全部的kernel层代码
 
-  进入目录 `k230_sdk/src/src/big/mpp/kerne`
+  进入目录 `k230_sdk/src/src/big/mpp/kernel`
 
   运行`make`命令
 

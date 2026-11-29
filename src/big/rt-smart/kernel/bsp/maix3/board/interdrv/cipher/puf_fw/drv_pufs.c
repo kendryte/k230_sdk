@@ -23,31 +23,31 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <rtthread.h>
-#include <dfs_posix.h>
-#include <board.h>
-#include <ioremap.h>
-#include <lwp_user_mm.h>
-#include "drv_hardlock.h"
 #include "drv_pufs.h"
-#include "pufs_dma.h"
-#include "pufs_internal.h"
-#include "pufs_rt.h"
-#include "pufs_rt_internal.h"
-#include "pufs_ka.h"
+#include "drv_hardlock.h"
+#include "pufs_cmac.h"
 #include "pufs_crypto.h"
 #include "pufs_crypto_internal.h"
-#include "pufs_hmac.h"
-#include "pufs_cmac.h"
-#include "pufs_kdf.h"
+#include "pufs_dma.h"
 #include "pufs_ecp.h"
+#include "pufs_hmac.h"
+#include "pufs_internal.h"
+#include "pufs_ka.h"
+#include "pufs_kdf.h"
+#include "pufs_rt.h"
+#include "pufs_rt_internal.h"
+#include "pufs_sm2.h"
 #include "pufs_sp38a.h"
+#include "pufs_sp38c.h"
 #include "pufs_sp38d.h"
 #include "pufs_sp38e.h"
-#include "pufs_sp38c.h"
 #include "pufs_sp90a.h"
-#include "pufs_sm2.h"
+#include <board.h>
+#include <dfs_posix.h>
+#include <ioremap.h>
+#include <lwp_user_mm.h>
 #include <rtdbg.h>
+#include <rtthread.h>
 
 #define DBG_TAG "PUFS"
 #ifdef RT_DEBUG
@@ -57,22 +57,22 @@
 #endif
 #define DBG_COLOR
 
-#define DMA_ADDR_OFFSET 0x000
-#define CRYPTO_ADDR_OFFSET 0x100
-#define SP38A_ADDR_OFFSET 0x200
-#define CMAC_ADDR_OFFSET 0x220
-#define SP38C_ADDR_OFFSET 0x240
-#define SP38D_ADDR_OFFSET 0x260
-#define SP38E_ADDR_OFFSET 0x280
-#define KWP_ADDR_OFFSET 0x300
-#define CHACHA_ADDR_OFFSET 0x400
+#define DMA_ADDR_OFFSET       0x000
+#define CRYPTO_ADDR_OFFSET    0x100
+#define SP38A_ADDR_OFFSET     0x200
+#define CMAC_ADDR_OFFSET      0x220
+#define SP38C_ADDR_OFFSET     0x240
+#define SP38D_ADDR_OFFSET     0x260
+#define SP38E_ADDR_OFFSET     0x280
+#define KWP_ADDR_OFFSET       0x300
+#define CHACHA_ADDR_OFFSET    0x400
 #define HMAC_HASH_ADDR_OFFSET 0x800
-#define KDF_ADDR_OFFSET 0x900
-#define SP90A_ADDR_OFFSET 0xB00
-#define KA_ADDR_OFFSET 0xC00
-#define PKC_ADDR_OFFSET 0x1000
-#define RT_ADDR_OFFSET 0x3000
-#define CDE_ADDR_OFFSET 0x4000
+#define KDF_ADDR_OFFSET       0x900
+#define SP90A_ADDR_OFFSET     0xB00
+#define KA_ADDR_OFFSET        0xC00
+#define PKC_ADDR_OFFSET       0x1000
+#define RT_ADDR_OFFSET        0x3000
+#define CDE_ADDR_OFFSET       0x4000
 
 enum {
     PUFS_TYPE_NONE = 0,
@@ -87,30 +87,36 @@ enum {
 
 struct pufs_device {
     struct rt_device dev;
-    void* base;
+    void *base;
     uint8_t hardlock;
     uint8_t busy;
     uint8_t type;
-    void* ctx;
+    void *ctx;
     union {
         struct {
-            pufs_status_t (*update)(pufs_sp38a_ctx*, uint8_t*, uint32_t*, const uint8_t*, uint32_t);
-            pufs_status_t (*final)(pufs_sp38a_ctx*, uint8_t*, uint32_t*);
+            pufs_status_t (*update)(pufs_sp38a_ctx *, uint8_t *, uint32_t *,
+                                    const uint8_t *, uint32_t);
+            pufs_status_t (*final)(pufs_sp38a_ctx *, uint8_t *, uint32_t *);
         } sp38a;
         struct {
             uint8_t encrypt;
             uint8_t taglen;
-            pufs_status_t (*update)(pufs_sp38c_ctx*, uint8_t*, uint32_t*, const uint8_t*, uint32_t);
-            pufs_status_t (*final)(pufs_sp38c_ctx*, uint8_t*, uint32_t*, uint8_t*);
+            pufs_status_t (*update)(pufs_sp38c_ctx *, uint8_t *, uint32_t *,
+                                    const uint8_t *, uint32_t);
+            pufs_status_t (*final)(pufs_sp38c_ctx *, uint8_t *, uint32_t *,
+                                   uint8_t *);
         } sp38c;
         struct {
             uint8_t encrypt;
-            pufs_status_t (*update)(pufs_sp38d_ctx*, uint8_t*, uint32_t*, const uint8_t*, uint32_t);
-            pufs_status_t (*final)(pufs_sp38d_ctx*, uint8_t*, uint32_t*, uint8_t*, uint32_t);
+            pufs_status_t (*update)(pufs_sp38d_ctx *, uint8_t *, uint32_t *,
+                                    const uint8_t *, uint32_t);
+            pufs_status_t (*final)(pufs_sp38d_ctx *, uint8_t *, uint32_t *,
+                                   uint8_t *, uint32_t);
         } sp38d;
         struct {
-            pufs_status_t (*update)(pufs_sp38e_ctx*, uint8_t*, uint32_t*, const uint8_t*, uint32_t);
-            pufs_status_t (*final)(pufs_sp38e_ctx*, uint8_t*, uint32_t*);
+            pufs_status_t (*update)(pufs_sp38e_ctx *, uint8_t *, uint32_t *,
+                                    const uint8_t *, uint32_t);
+            pufs_status_t (*final)(pufs_sp38e_ctx *, uint8_t *, uint32_t *);
         } sp38e;
     };
 };
@@ -118,7 +124,7 @@ struct pufs_device {
 static struct pufs_device pufs_dev;
 static struct rt_device hwrng_dev;
 
-static int get_from(void* dst, void* src, size_t size)
+static int get_from(void *dst, void *src, size_t size)
 {
     if (!dst || !src || !size)
         return 0;
@@ -129,7 +135,7 @@ static int get_from(void* dst, void* src, size_t size)
     return size;
 }
 
-static int put_to(void* dst, void* src, size_t size)
+static int put_to(void *dst, void *src, size_t size)
 {
     if (!dst || !src || !size)
         return 0;
@@ -180,7 +186,7 @@ static int pufs_deinit(void)
     return 0;
 }
 
-int uid_get(pufs_uid_get_t* arg)
+int uid_get(pufs_uid_get_t *arg)
 {
     int ret;
     pufs_uid_st uid;
@@ -196,13 +202,13 @@ int uid_get(pufs_uid_get_t* arg)
     return 0;
 }
 
-int key_io(pufs_key_io_t* arg)
+int key_io(pufs_key_io_t *arg)
 {
     int ret;
     uint8_t mode = arg->mode;
     pufs_key_type_t keytype = arg->keytype;
     pufs_ka_slot_t keyslot = arg->keyslot;
-    uint8_t* keyaddr = arg->keyaddr;
+    uint8_t *keyaddr = arg->keyaddr;
     uint32_t keybits = arg->keybits;
     uint8_t keytmp[SW_KEY_MAXLEN];
 
@@ -217,9 +223,12 @@ int key_io(pufs_key_io_t* arg)
         if (mode == KM_IMPORT_PT)
             ret = pufs_import_plaintext_key(keytype, keyslot, keyaddr, keybits);
         else
-            ret = pufs_import_wrapped_key(keytype, keyslot, keyaddr, keybits, arg->kwslot, arg->kwbits, arg->keywrap);
+            ret =
+                pufs_import_wrapped_key(keytype, keyslot, keyaddr, keybits,
+                                        arg->kwslot, arg->kwbits, arg->keywrap);
     } else if (mode == KM_EXPORT_WRAP) {
-        ret = pufs_export_wrapped_key(keytype, keyslot, keytmp, keybits, arg->kwslot, arg->kwbits, arg->keywrap);
+        ret = pufs_export_wrapped_key(keytype, keyslot, keytmp, keybits,
+                                      arg->kwslot, arg->kwbits, arg->keywrap);
         if (ret == 0)
             put_to(keyaddr, keytmp, (keybits + 7) >> 3);
     } else if (mode == KM_CLEAR) {
@@ -238,14 +247,14 @@ int key_io(pufs_key_io_t* arg)
     return 0;
 }
 
-int key_derive(pufs_key_derive_t* arg)
+int key_derive(pufs_key_derive_t *arg)
 {
     int ret;
     pufs_key_type_t keytype = arg->ztype;
     uint32_t keybits = arg->zbits;
-    uint8_t* keyaddr = arg->zaddr;
-    uint8_t* iv = arg->iv;
-    uint8_t* salt = arg->salt;
+    uint8_t *keyaddr = arg->zaddr;
+    uint8_t *iv = arg->iv;
+    uint8_t *salt = arg->salt;
     uint32_t saltlen = arg->saltlen;
     uint8_t keytmp[SW_KEY_MAXLEN];
     uint8_t ivtmp[BC_BLOCK_SIZE];
@@ -271,9 +280,10 @@ int key_derive(pufs_key_derive_t* arg)
         return ret;
 
     ret = pufs_kdf_base(arg->keytype, arg->keyslot, arg->outbits, arg->method,
-        arg->prf, arg->hash, arg->iter, arg->feedback, iv, arg->ctrpos,
-        arg->ctrlen, keytype, (uint64_t)keyaddr, keybits, salt, saltlen,
-        arg->info, arg->infolen, arg->out);
+                        arg->prf, arg->hash, arg->iter, arg->feedback, iv,
+                        arg->ctrpos, arg->ctrlen, keytype, (uint64_t)keyaddr,
+                        keybits, salt, saltlen, arg->info, arg->infolen,
+                        arg->out);
 
     pufs_deinit();
     if (ret != SUCCESS) {
@@ -284,7 +294,7 @@ int key_derive(pufs_key_derive_t* arg)
     return 0;
 }
 
-int hash_init(pufs_hash_init_t* arg)
+int hash_init(pufs_hash_init_t *arg)
 {
     int ret;
 
@@ -292,7 +302,7 @@ int hash_init(pufs_hash_init_t* arg)
     if (ret != 0)
         return ret;
 
-    pufs_hash_ctx* hash_ctx = pufs_hash_ctx_new();
+    pufs_hash_ctx *hash_ctx = pufs_hash_ctx_new();
     if (hash_ctx == NULL) {
         pufs_deinit();
         return -ENOMEM;
@@ -309,11 +319,12 @@ int hash_init(pufs_hash_init_t* arg)
     return 0;
 }
 
-int hash_update(pufs_hash_update_t* arg)
+int hash_update(pufs_hash_update_t *arg)
 {
     int ret;
 
-    if (pufs_dev.busy == 0 || pufs_dev.type != PUFS_TYPE_HASH || pufs_dev.ctx == NULL) {
+    if (pufs_dev.busy == 0 || pufs_dev.type != PUFS_TYPE_HASH ||
+        pufs_dev.ctx == NULL) {
         LOG_E("hash context no init\n");
         return -EPERM;
     }
@@ -328,12 +339,13 @@ int hash_update(pufs_hash_update_t* arg)
     return 0;
 }
 
-int hash_final(pufs_hash_final_t* arg)
+int hash_final(pufs_hash_final_t *arg)
 {
     int ret;
     pufs_dgst_st md;
 
-    if (pufs_dev.busy == 0 || pufs_dev.type != PUFS_TYPE_HASH || pufs_dev.ctx == NULL) {
+    if (pufs_dev.busy == 0 || pufs_dev.type != PUFS_TYPE_HASH ||
+        pufs_dev.ctx == NULL) {
         LOG_E("hash context no init\n");
         return -EPERM;
     }
@@ -354,7 +366,8 @@ int hash_final(pufs_hash_final_t* arg)
 
 int hash_deinit(void)
 {
-    if (pufs_dev.busy == 0 || pufs_dev.type != PUFS_TYPE_HASH || pufs_dev.ctx == NULL)
+    if (pufs_dev.busy == 0 || pufs_dev.type != PUFS_TYPE_HASH ||
+        pufs_dev.ctx == NULL)
         return 0;
 
     pufs_deinit();
@@ -362,13 +375,13 @@ int hash_deinit(void)
     return 0;
 }
 
-int mac_init(pufs_mac_init_t* arg)
+int mac_init(pufs_mac_init_t *arg)
 {
     int ret;
     uint8_t cipher, mode;
     uint32_t keybits;
     pufs_key_type_t keytype;
-    uint8_t* keyaddr;
+    uint8_t *keyaddr;
     uint8_t keytmp[SW_KEY_MAXLEN];
 
     ret = pufs_init();
@@ -388,7 +401,7 @@ int mac_init(pufs_mac_init_t* arg)
     }
 
     if (cipher == MAC_HMAC) {
-        pufs_hmac_ctx* hmac_ctx = pufs_hmac_ctx_new();
+        pufs_hmac_ctx *hmac_ctx = pufs_hmac_ctx_new();
         if (hmac_ctx == NULL) {
             pufs_deinit();
             return -ENOMEM;
@@ -402,7 +415,7 @@ int mac_init(pufs_mac_init_t* arg)
             return -ret;
         }
     } else if (cipher == MAC_CMAC) {
-        pufs_cmac_ctx* cmac_ctx = pufs_cmac_ctx_new();
+        pufs_cmac_ctx *cmac_ctx = pufs_cmac_ctx_new();
         if (cmac_ctx == NULL) {
             pufs_deinit();
             return -ENOMEM;
@@ -424,12 +437,13 @@ int mac_init(pufs_mac_init_t* arg)
     return ret;
 }
 
-int mac_update(pufs_mac_update_t* arg)
+int mac_update(pufs_mac_update_t *arg)
 {
     int ret = 0;
     uint8_t type = pufs_dev.type;
 
-    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL || (pufs_dev.type != PUFS_TYPE_HMAC && pufs_dev.type != PUFS_TYPE_CMAC)) {
+    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL ||
+        (pufs_dev.type != PUFS_TYPE_HMAC && pufs_dev.type != PUFS_TYPE_CMAC)) {
         LOG_E("mac context no init\n");
         return -EPERM;
     }
@@ -447,13 +461,14 @@ int mac_update(pufs_mac_update_t* arg)
     return 0;
 }
 
-int mac_final(pufs_mac_final_t* arg)
+int mac_final(pufs_mac_final_t *arg)
 {
     int ret = 0;
     pufs_dgst_st md;
     uint8_t type = pufs_dev.type;
 
-    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL || (pufs_dev.type != PUFS_TYPE_HMAC && pufs_dev.type != PUFS_TYPE_CMAC)) {
+    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL ||
+        (pufs_dev.type != PUFS_TYPE_HMAC && pufs_dev.type != PUFS_TYPE_CMAC)) {
         LOG_E("mac context no init\n");
         return -EPERM;
     }
@@ -477,7 +492,8 @@ int mac_final(pufs_mac_final_t* arg)
 
 int mac_deinit(void)
 {
-    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL || (pufs_dev.type != PUFS_TYPE_HMAC && pufs_dev.type != PUFS_TYPE_CMAC))
+    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL ||
+        (pufs_dev.type != PUFS_TYPE_HMAC && pufs_dev.type != PUFS_TYPE_CMAC))
         return 0;
 
     pufs_deinit();
@@ -485,7 +501,7 @@ int mac_deinit(void)
     return 0;
 }
 
-static int sp38a_init(pufs_sp38a_ctx* sp38a_ctx, pufs_skcipher_init_t* cfg)
+static int sp38a_init(pufs_sp38a_ctx *sp38a_ctx, pufs_skcipher_init_t *cfg)
 {
     int ret = 0;
     pufs_cipher_t cipher = cfg->cipher;
@@ -493,8 +509,8 @@ static int sp38a_init(pufs_sp38a_ctx* sp38a_ctx, pufs_skcipher_init_t* cfg)
     uint8_t encrypt = cfg->encrypt;
     uint32_t keybits = cfg->aes.keybits;
     pufs_key_type_t keytype = cfg->aes.keytype;
-    uint8_t* keyaddr = cfg->aes.keyaddr;
-    uint8_t* iv = cfg->aes.iv;
+    uint8_t *keyaddr = cfg->aes.keyaddr;
+    uint8_t *iv = cfg->aes.iv;
     uint32_t ivlen = cfg->aes.ivlen;
     uint8_t keytmp[SW_KEY_MAXLEN];
     uint8_t ivtmp[BC_BLOCK_SIZE];
@@ -514,54 +530,63 @@ static int sp38a_init(pufs_sp38a_ctx* sp38a_ctx, pufs_skcipher_init_t* cfg)
 
     if (mode == MODE_ECB) {
         if (encrypt) {
-            ret = pufs_enc_ecb_init(sp38a_ctx, cipher, keytype, keyaddr, keybits);
+            ret =
+                pufs_enc_ecb_init(sp38a_ctx, cipher, keytype, keyaddr, keybits);
             pufs_dev.sp38a.update = pufs_enc_ecb_update;
             pufs_dev.sp38a.final = pufs_enc_ecb_final;
         } else {
-            ret = pufs_dec_ecb_init(sp38a_ctx, cipher, keytype, keyaddr, keybits);
+            ret =
+                pufs_dec_ecb_init(sp38a_ctx, cipher, keytype, keyaddr, keybits);
             pufs_dev.sp38a.update = pufs_dec_ecb_update;
             pufs_dev.sp38a.final = pufs_dec_ecb_final;
         }
     } else if (mode == MODE_CFB) {
         if (encrypt) {
-            ret = pufs_enc_cfb_init(sp38a_ctx, cipher, keytype, keyaddr, keybits, iv);
+            ret = pufs_enc_cfb_init(sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits, iv);
             pufs_dev.sp38a.update = pufs_enc_cfb_update;
             pufs_dev.sp38a.final = pufs_enc_cfb_final;
         } else {
-            ret = pufs_dec_cfb_init(sp38a_ctx, cipher, keytype, keyaddr, keybits, iv);
+            ret = pufs_dec_cfb_init(sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits, iv);
             pufs_dev.sp38a.update = pufs_dec_cfb_update;
             pufs_dev.sp38a.final = pufs_dec_cfb_final;
         }
     } else if (mode == MODE_OFB) {
         if (encrypt) {
-            ret = pufs_enc_ofb_init(sp38a_ctx, cipher, keytype, keyaddr, keybits, iv);
+            ret = pufs_enc_ofb_init(sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits, iv);
             pufs_dev.sp38a.update = pufs_enc_ofb_update;
             pufs_dev.sp38a.final = pufs_enc_ofb_final;
         } else {
-            ret = pufs_dec_ofb_init(sp38a_ctx, cipher, keytype, keyaddr, keybits, iv);
+            ret = pufs_dec_ofb_init(sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits, iv);
             pufs_dev.sp38a.update = pufs_dec_ofb_update;
             pufs_dev.sp38a.final = pufs_dec_ofb_final;
         }
     } else if (mode >= MODE_CBC && mode <= MODE_CBC_CS3) {
         int cs = mode - MODE_CBC;
         if (encrypt) {
-            ret = pufs_enc_cbc_init(sp38a_ctx, cipher, keytype, keyaddr, keybits, iv, cs);
+            ret = pufs_enc_cbc_init(sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits, iv, cs);
             pufs_dev.sp38a.update = pufs_enc_cbc_update;
             pufs_dev.sp38a.final = pufs_enc_cbc_final;
         } else {
-            ret = pufs_dec_cbc_init(sp38a_ctx, cipher, keytype, keyaddr, keybits, iv, cs);
+            ret = pufs_dec_cbc_init(sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits, iv, cs);
             pufs_dev.sp38a.update = pufs_dec_cbc_update;
             pufs_dev.sp38a.final = pufs_dec_cbc_final;
         }
     } else if (mode >= MODE_CTR_32 && mode <= MODE_CTR) {
-        int ctrlen = mode == MODE_CTR_32 ? 32 : mode == MODE_CTR_64 ? 64
-                                                                    : 128;
+        int ctrlen = mode == MODE_CTR_32 ? 32 : mode == MODE_CTR_64 ? 64 : 128;
         if (encrypt) {
-            ret = pufs_enc_ctr_init(sp38a_ctx, cipher, keytype, keyaddr, keybits, iv, ctrlen);
+            ret = pufs_enc_ctr_init(sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits, iv, ctrlen);
             pufs_dev.sp38a.update = pufs_enc_ctr_update;
             pufs_dev.sp38a.final = pufs_enc_ctr_final;
         } else {
-            ret = pufs_dec_ctr_init(sp38a_ctx, cipher, keytype, keyaddr, keybits, iv, ctrlen);
+            ret = pufs_dec_ctr_init(sp38a_ctx, cipher, keytype, keyaddr,
+                                    keybits, iv, ctrlen);
             pufs_dev.sp38a.update = pufs_dec_ctr_update;
             pufs_dev.sp38a.final = pufs_dec_ctr_final;
         }
@@ -574,7 +599,7 @@ static int sp38a_init(pufs_sp38a_ctx* sp38a_ctx, pufs_skcipher_init_t* cfg)
     return ret;
 }
 
-static int sp38c_init(pufs_sp38c_ctx* sp38c_ctx, pufs_skcipher_init_t* cfg)
+static int sp38c_init(pufs_sp38c_ctx *sp38c_ctx, pufs_skcipher_init_t *cfg)
 {
     int ret = 0;
     pufs_cipher_t cipher = cfg->cipher;
@@ -582,8 +607,8 @@ static int sp38c_init(pufs_sp38c_ctx* sp38c_ctx, pufs_skcipher_init_t* cfg)
     uint8_t encrypt = cfg->encrypt;
     uint32_t keybits = cfg->aes_ccm.keybits;
     pufs_key_type_t keytype = cfg->aes_ccm.keytype;
-    uint8_t* keyaddr = cfg->aes_ccm.keyaddr;
-    uint8_t* nonce = cfg->aes_ccm.nonce;
+    uint8_t *keyaddr = cfg->aes_ccm.keyaddr;
+    uint8_t *nonce = cfg->aes_ccm.nonce;
     uint32_t noncelen = cfg->aes_ccm.noncelen;
     uint32_t aadlen = cfg->aes_ccm.aadlen;
     uint32_t ptlen = cfg->aes_ccm.inlen;
@@ -603,11 +628,13 @@ static int sp38c_init(pufs_sp38c_ctx* sp38c_ctx, pufs_skcipher_init_t* cfg)
     nonce = noncetmp;
 
     if (encrypt) {
-        ret = pufs_enc_ccm_init(sp38c_ctx, cipher, keytype, keyaddr, keybits, nonce, noncelen, aadlen, ptlen, taglen);
+        ret = pufs_enc_ccm_init(sp38c_ctx, cipher, keytype, keyaddr, keybits,
+                                nonce, noncelen, aadlen, ptlen, taglen);
         pufs_dev.sp38c.update = pufs_enc_ccm_update;
         pufs_dev.sp38c.final = pufs_enc_ccm_final;
     } else {
-        ret = pufs_dec_ccm_init(sp38c_ctx, cipher, keytype, keyaddr, keybits, nonce, noncelen, aadlen, ptlen, taglen);
+        ret = pufs_dec_ccm_init(sp38c_ctx, cipher, keytype, keyaddr, keybits,
+                                nonce, noncelen, aadlen, ptlen, taglen);
         pufs_dev.sp38c.update = pufs_dec_ccm_update;
         pufs_dev.sp38c.final = pufs_dec_ccm_final_tag;
     }
@@ -617,7 +644,7 @@ static int sp38c_init(pufs_sp38c_ctx* sp38c_ctx, pufs_skcipher_init_t* cfg)
     return ret;
 }
 
-static int sp38d_init(pufs_sp38d_ctx* sp38d_ctx, pufs_skcipher_init_t* cfg)
+static int sp38d_init(pufs_sp38d_ctx *sp38d_ctx, pufs_skcipher_init_t *cfg)
 {
     int ret = 0;
     pufs_cipher_t cipher = cfg->cipher;
@@ -625,8 +652,8 @@ static int sp38d_init(pufs_sp38d_ctx* sp38d_ctx, pufs_skcipher_init_t* cfg)
     uint8_t encrypt = cfg->encrypt;
     uint32_t keybits = cfg->aes_gcm.keybits;
     pufs_key_type_t keytype = cfg->aes_gcm.keytype;
-    uint8_t* keyaddr = cfg->aes_gcm.keyaddr;
-    uint8_t* iv = cfg->aes_gcm.iv;
+    uint8_t *keyaddr = cfg->aes_gcm.keyaddr;
+    uint8_t *iv = cfg->aes_gcm.iv;
     uint32_t ivlen = cfg->aes_gcm.ivlen;
     uint8_t keytmp[SW_KEY_MAXLEN];
     uint8_t ivtmp[12];
@@ -644,11 +671,13 @@ static int sp38d_init(pufs_sp38d_ctx* sp38d_ctx, pufs_skcipher_init_t* cfg)
     }
 
     if (encrypt) {
-        ret = pufs_enc_gcm_init(sp38d_ctx, cipher, keytype, keyaddr, keybits, iv, ivlen);
+        ret = pufs_enc_gcm_init(sp38d_ctx, cipher, keytype, keyaddr, keybits,
+                                iv, ivlen);
         pufs_dev.sp38d.update = pufs_enc_gcm_update;
         pufs_dev.sp38d.final = pufs_enc_gcm_final;
     } else {
-        ret = pufs_dec_gcm_init(sp38d_ctx, cipher, keytype, keyaddr, keybits, iv, ivlen);
+        ret = pufs_dec_gcm_init(sp38d_ctx, cipher, keytype, keyaddr, keybits,
+                                iv, ivlen);
         pufs_dev.sp38d.update = pufs_dec_gcm_update;
         pufs_dev.sp38d.final = pufs_dec_gcm_final_tag;
     }
@@ -657,7 +686,7 @@ static int sp38d_init(pufs_sp38d_ctx* sp38d_ctx, pufs_skcipher_init_t* cfg)
     return ret;
 }
 
-static int sp38e_init(pufs_sp38e_ctx* sp38e_ctx, pufs_skcipher_init_t* cfg)
+static int sp38e_init(pufs_sp38e_ctx *sp38e_ctx, pufs_skcipher_init_t *cfg)
 {
     int ret = 0;
     pufs_cipher_t cipher = cfg->cipher;
@@ -665,10 +694,10 @@ static int sp38e_init(pufs_sp38e_ctx* sp38e_ctx, pufs_skcipher_init_t* cfg)
     uint8_t encrypt = cfg->encrypt;
     uint32_t keybits = cfg->aes_xts.keybits;
     pufs_key_type_t keytype1 = cfg->aes_xts.keytype1;
-    uint8_t* keyaddr1 = cfg->aes_xts.keyaddr1;
+    uint8_t *keyaddr1 = cfg->aes_xts.keyaddr1;
     pufs_key_type_t keytype2 = cfg->aes_xts.keytype2;
-    uint8_t* keyaddr2 = cfg->aes_xts.keyaddr2;
-    uint8_t* iv = cfg->aes_xts.iv;
+    uint8_t *keyaddr2 = cfg->aes_xts.keyaddr2;
+    uint8_t *iv = cfg->aes_xts.iv;
     uint32_t ivlen = cfg->aes_xts.ivlen;
     uint8_t keytmp1[SW_KEY_MAXLEN];
     uint8_t keytmp2[SW_KEY_MAXLEN];
@@ -690,11 +719,13 @@ static int sp38e_init(pufs_sp38e_ctx* sp38e_ctx, pufs_skcipher_init_t* cfg)
     iv = ivtmp;
 
     if (encrypt) {
-        ret = pufs_enc_xts_init(sp38e_ctx, cipher, keytype1, keyaddr1, keybits, keytype2, keyaddr2, iv, 0);
+        ret = pufs_enc_xts_init(sp38e_ctx, cipher, keytype1, keyaddr1, keybits,
+                                keytype2, keyaddr2, iv, 0);
         pufs_dev.sp38e.update = pufs_enc_xts_update;
         pufs_dev.sp38e.final = pufs_enc_xts_final;
     } else {
-        ret = pufs_dec_xts_init(sp38e_ctx, cipher, keytype1, keyaddr1, keybits, keytype2, keyaddr2, iv, 0);
+        ret = pufs_dec_xts_init(sp38e_ctx, cipher, keytype1, keyaddr1, keybits,
+                                keytype2, keyaddr2, iv, 0);
         pufs_dev.sp38e.update = pufs_dec_xts_update;
         pufs_dev.sp38e.final = pufs_dec_xts_final;
     }
@@ -702,7 +733,7 @@ static int sp38e_init(pufs_sp38e_ctx* sp38e_ctx, pufs_skcipher_init_t* cfg)
     return ret;
 }
 
-int skcipher_init(pufs_skcipher_init_t* arg)
+int skcipher_init(pufs_skcipher_init_t *arg)
 {
     int ret;
     uint8_t mode;
@@ -713,7 +744,7 @@ int skcipher_init(pufs_skcipher_init_t* arg)
 
     mode = arg->mode;
     if (mode >= MODE_ECB && mode <= MODE_CTR) {
-        pufs_sp38a_ctx* sp38a_ctx = pufs_sp38a_ctx_new();
+        pufs_sp38a_ctx *sp38a_ctx = pufs_sp38a_ctx_new();
         if (sp38a_ctx == NULL) {
             pufs_deinit();
             return -ENOMEM;
@@ -727,7 +758,7 @@ int skcipher_init(pufs_skcipher_init_t* arg)
             return -ret;
         }
     } else if (mode == MODE_GCM) {
-        pufs_sp38d_ctx* sp38d_ctx = pufs_sp38d_ctx_new();
+        pufs_sp38d_ctx *sp38d_ctx = pufs_sp38d_ctx_new();
         if (sp38d_ctx == NULL) {
             pufs_deinit();
             return -ENOMEM;
@@ -741,7 +772,7 @@ int skcipher_init(pufs_skcipher_init_t* arg)
             return -ret;
         }
     } else if (mode == MODE_CCM) {
-        pufs_sp38c_ctx* sp38c_ctx = pufs_sp38c_ctx_new();
+        pufs_sp38c_ctx *sp38c_ctx = pufs_sp38c_ctx_new();
         if (sp38c_ctx == NULL) {
             pufs_deinit();
             return -ENOMEM;
@@ -755,7 +786,7 @@ int skcipher_init(pufs_skcipher_init_t* arg)
             return -ret;
         }
     } else if (mode == MODE_XTS) {
-        pufs_sp38e_ctx* sp38e_ctx = pufs_sp38e_ctx_new();
+        pufs_sp38e_ctx *sp38e_ctx = pufs_sp38e_ctx_new();
         if (sp38e_ctx == NULL) {
             pufs_deinit();
             return -ENOMEM;
@@ -777,25 +808,31 @@ int skcipher_init(pufs_skcipher_init_t* arg)
     return 0;
 }
 
-int skcipher_update(pufs_skcipher_update_t* arg)
+int skcipher_update(pufs_skcipher_update_t *arg)
 {
     int ret;
     uint32_t outlen;
     uint8_t type = pufs_dev.type;
 
-    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL || (type != PUFS_TYPE_SP38A && type != PUFS_TYPE_SP38C && type != PUFS_TYPE_SP38D && type != PUFS_TYPE_SP38E)) {
+    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL ||
+        (type != PUFS_TYPE_SP38A && type != PUFS_TYPE_SP38C &&
+         type != PUFS_TYPE_SP38D && type != PUFS_TYPE_SP38E)) {
         LOG_E("skcipher context no init\n");
         return -EPERM;
     }
 
     if (type == PUFS_TYPE_SP38A)
-        ret = pufs_dev.sp38a.update(pufs_dev.ctx, arg->out, &outlen, arg->in, arg->inlen);
+        ret = pufs_dev.sp38a.update(pufs_dev.ctx, arg->out, &outlen, arg->in,
+                                    arg->inlen);
     else if (type == PUFS_TYPE_SP38D)
-        ret = pufs_dev.sp38d.update(pufs_dev.ctx, arg->out, &outlen, arg->in, arg->inlen);
+        ret = pufs_dev.sp38d.update(pufs_dev.ctx, arg->out, &outlen, arg->in,
+                                    arg->inlen);
     else if (type == PUFS_TYPE_SP38C)
-        ret = pufs_dev.sp38c.update(pufs_dev.ctx, arg->out, &outlen, arg->in, arg->inlen);
+        ret = pufs_dev.sp38c.update(pufs_dev.ctx, arg->out, &outlen, arg->in,
+                                    arg->inlen);
     else if (type == PUFS_TYPE_SP38E)
-        ret = pufs_dev.sp38e.update(pufs_dev.ctx, arg->out, &outlen, arg->in, arg->inlen);
+        ret = pufs_dev.sp38e.update(pufs_dev.ctx, arg->out, &outlen, arg->in,
+                                    arg->inlen);
 
     if (ret != SUCCESS) {
         LOG_D("%s: %s\n", __func__, pufs_strstatus(ret));
@@ -808,13 +845,15 @@ int skcipher_update(pufs_skcipher_update_t* arg)
     return 0;
 }
 
-int skcipher_final(pufs_skcipher_final_t* arg)
+int skcipher_final(pufs_skcipher_final_t *arg)
 {
     int ret;
     uint32_t outlen;
     uint8_t type = pufs_dev.type;
 
-    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL || (type != PUFS_TYPE_SP38A && type != PUFS_TYPE_SP38C && type != PUFS_TYPE_SP38D && type != PUFS_TYPE_SP38E)) {
+    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL ||
+        (type != PUFS_TYPE_SP38A && type != PUFS_TYPE_SP38C &&
+         type != PUFS_TYPE_SP38D && type != PUFS_TYPE_SP38E)) {
         LOG_E("skcipher context no init\n");
         return -EPERM;
     }
@@ -826,7 +865,8 @@ int skcipher_final(pufs_skcipher_final_t* arg)
         uint32_t taglen = arg->taglen;
         uint8_t tag[DGST_INT_STATE_LEN];
         taglen = taglen > DGST_INT_STATE_LEN ? DGST_INT_STATE_LEN : taglen;
-        ret = pufs_dev.sp38d.final(pufs_dev.ctx, arg->out, &outlen, tag, taglen);
+        ret =
+            pufs_dev.sp38d.final(pufs_dev.ctx, arg->out, &outlen, tag, taglen);
         pufs_deinit();
         if (ret == 0) {
             if (pufs_dev.sp38d.encrypt) {
@@ -876,7 +916,9 @@ int skcipher_deinit(void)
 {
     uint8_t type = pufs_dev.type;
 
-    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL || (type != PUFS_TYPE_SP38A && type != PUFS_TYPE_SP38C && type != PUFS_TYPE_SP38D && type != PUFS_TYPE_SP38E))
+    if (pufs_dev.busy == 0 || pufs_dev.ctx == NULL ||
+        (type != PUFS_TYPE_SP38A && type != PUFS_TYPE_SP38C &&
+         type != PUFS_TYPE_SP38D && type != PUFS_TYPE_SP38E))
         return 0;
 
     pufs_deinit();
@@ -884,7 +926,7 @@ int skcipher_deinit(void)
     return 0;
 }
 
-int ecc_prk_gen(pufs_ecc_prk_gen_t* arg)
+int ecc_prk_gen(pufs_ecc_prk_gen_t *arg)
 {
     int ret;
 
@@ -901,7 +943,7 @@ int ecc_prk_gen(pufs_ecc_prk_gen_t* arg)
     } else {
         pufs_key_type_t keytype = arg->keytype;
         uint32_t keybits = arg->keybits;
-        uint8_t* keyaddr = arg->keyaddr;
+        uint8_t *keyaddr = arg->keyaddr;
         uint8_t keytmp[SW_KEY_MAXLEN];
         keybits = keybits > SW_KEY_MAXLEN * 8 ? SW_KEY_MAXLEN * 8 : keybits;
         if (keytype == SWKEY) {
@@ -909,7 +951,8 @@ int ecc_prk_gen(pufs_ecc_prk_gen_t* arg)
             keyaddr = keytmp;
         }
         ret = pufs_ecp_gen_sprk(arg->prkslot, keytype, (size_t)keyaddr, keybits,
-            arg->salt, arg->saltlen, arg->info, arg->infolen, arg->hashtype);
+                                arg->salt, arg->saltlen, arg->info,
+                                arg->infolen, arg->hashtype);
     }
 exit:
     pufs_deinit();
@@ -921,7 +964,7 @@ exit:
     return 0;
 }
 
-int ecc_puk_gen(pufs_ecc_puk_gen_t* arg)
+int ecc_puk_gen(pufs_ecc_puk_gen_t *arg)
 {
     int ret;
     pufs_ec_point_st puk;
@@ -947,7 +990,7 @@ exit:
     return 0;
 }
 
-int ecc_puk_verify(pufs_ecc_puk_verify_t* arg)
+int ecc_puk_verify(pufs_ecc_puk_verify_t *arg)
 {
     int ret;
     pufs_ec_point_st puk;
@@ -972,13 +1015,13 @@ exit:
     return 0;
 }
 
-int ecc_cdh(pufs_ecc_cdh_t* arg)
+int ecc_cdh(pufs_ecc_cdh_t *arg)
 {
     int ret;
     pufs_ec_point_st puk_e;
     pufs_ec_point_st puk_s;
     uint8_t outtmp[QLEN_MAX];
-    uint8_t* out;
+    uint8_t *out;
 
     ret = pufs_init();
     if (ret != 0)
@@ -994,8 +1037,8 @@ int ecc_cdh(pufs_ecc_cdh_t* arg)
         ret = pufs_ecp_ecccdh_2e(puk_e, arg->prkslot_e, out);
     } else {
         get_from(&puk_s, arg->puk_s, sizeof(pufs_ec_point_st));
-        ret = pufs_ecp_ecccdh_2e2s(puk_e, puk_s, arg->prkslot_e,
-            arg->prktype_s, arg->prkslot_s, out);
+        ret = pufs_ecp_ecccdh_2e2s(puk_e, puk_s, arg->prkslot_e, arg->prktype_s,
+                                   arg->prkslot_s, out);
     }
 exit:
     pufs_deinit();
@@ -1010,7 +1053,7 @@ exit:
     return 0;
 }
 
-int ecdsa_sign(pufs_ecdsa_sign_t* arg)
+int ecdsa_sign(pufs_ecdsa_sign_t *arg)
 {
     int ret;
     pufs_dgst_st md;
@@ -1039,7 +1082,7 @@ exit:
     return 0;
 }
 
-int ecdsa_verify(pufs_ecdsa_verify_t* arg)
+int ecdsa_verify(pufs_ecdsa_verify_t *arg)
 {
     int ret;
     pufs_dgst_st md;
@@ -1073,7 +1116,7 @@ exit:
     return 0;
 }
 
-int sm2_sign(pufs_sm2_sign_t* arg)
+int sm2_sign(pufs_sm2_sign_t *arg)
 {
     int ret;
     pufs_ecdsa_sig_st sig;
@@ -1083,7 +1126,7 @@ int sm2_sign(pufs_sm2_sign_t* arg)
         return ret;
 
     ret = pufs_sm2_sign(&sig, arg->msg, arg->msglen, arg->id, arg->idlen,
-        arg->prktype, arg->prkslot);
+                        arg->prktype, arg->prkslot);
     pufs_deinit();
     if (ret != SUCCESS) {
         LOG_D("%s: %s\n", __func__, pufs_strstatus(ret));
@@ -1095,7 +1138,7 @@ int sm2_sign(pufs_sm2_sign_t* arg)
     return 0;
 }
 
-int sm2_verify(pufs_sm2_verify_t* arg)
+int sm2_verify(pufs_sm2_verify_t *arg)
 {
     int ret;
     pufs_ecdsa_sig_st sig;
@@ -1107,8 +1150,7 @@ int sm2_verify(pufs_sm2_verify_t* arg)
 
     get_from(&sig, arg->sig, sizeof(sig));
     get_from(&puk, arg->puk, sizeof(puk));
-    ret = pufs_sm2_verify(sig, arg->msg, arg->msglen, arg->id, arg->idlen,
-        puk);
+    ret = pufs_sm2_verify(sig, arg->msg, arg->msglen, arg->id, arg->idlen, puk);
     pufs_deinit();
     if (ret != SUCCESS) {
         LOG_D("%s: %s\n", __func__, pufs_strstatus(ret));
@@ -1118,7 +1160,7 @@ int sm2_verify(pufs_sm2_verify_t* arg)
     return 0;
 }
 
-int sm2_enc(pufs_sm2_enc_t* arg)
+int sm2_enc(pufs_sm2_enc_t *arg)
 {
     int ret;
     uint32_t outlen;
@@ -1129,8 +1171,8 @@ int sm2_enc(pufs_sm2_enc_t* arg)
         return ret;
 
     get_from(&puk, arg->puk, sizeof(puk));
-    ret = pufs_sm2_enc(arg->out, &outlen, arg->in, arg->inlen, puk,
-        arg->format);
+    ret =
+        pufs_sm2_enc(arg->out, &outlen, arg->in, arg->inlen, puk, arg->format);
     pufs_deinit();
     if (ret != SUCCESS) {
         LOG_D("%s: %s\n", __func__, pufs_strstatus(ret));
@@ -1142,7 +1184,7 @@ int sm2_enc(pufs_sm2_enc_t* arg)
     return 0;
 }
 
-int sm2_dec(pufs_sm2_dec_t* arg)
+int sm2_dec(pufs_sm2_dec_t *arg)
 {
     int ret;
     uint32_t outlen;
@@ -1152,7 +1194,7 @@ int sm2_dec(pufs_sm2_dec_t* arg)
         return ret;
 
     ret = pufs_sm2_dec(arg->out, &outlen, arg->in, arg->inlen, arg->prkslot,
-        arg->format);
+                       arg->format);
     pufs_deinit();
     if (ret != SUCCESS) {
         LOG_D("%s: %s\n", __func__, pufs_strstatus(ret));
@@ -1164,7 +1206,7 @@ int sm2_dec(pufs_sm2_dec_t* arg)
     return 0;
 }
 
-int sm2_kex(pufs_sm2_kex_t* arg)
+int sm2_kex(pufs_sm2_kex_t *arg)
 {
     int ret;
     pufs_dgst_st s2, s3;
@@ -1177,8 +1219,8 @@ int sm2_kex(pufs_sm2_kex_t* arg)
     get_from(&pukr, arg->pukr, sizeof(pukr));
     get_from(&tpukr, arg->tpukr, sizeof(tpukr));
     ret = pufs_sm2_kex(&s2, &s3, arg->key, arg->keybits, arg->idl, arg->idllen,
-        arg->idr, arg->idrlen, arg->prkslotl, arg->tprkslotl, pukr, tpukr,
-        arg->init);
+                       arg->idr, arg->idrlen, arg->prkslotl, arg->tprkslotl,
+                       pukr, tpukr, arg->init);
     pufs_deinit();
     if (ret != SUCCESS) {
         LOG_D("%s: %s\n", __func__, pufs_strstatus(ret));
@@ -1193,7 +1235,7 @@ int sm2_kex(pufs_sm2_kex_t* arg)
     return 0;
 }
 
-int rsa_sign(pufs_rsa_sign_t* arg)
+int rsa_sign(pufs_rsa_sign_t *arg)
 {
     int ret;
     uint8_t mode = arg->rsamode;
@@ -1220,7 +1262,7 @@ int rsa_sign(pufs_rsa_sign_t* arg)
     get_from(prk, arg->prk, elen);
 
     if (mode == RSA_BASE) {
-        uint8_t* msg = rt_malloc(elen);
+        uint8_t *msg = rt_malloc(elen);
         if (msg == NULL) {
             ret = -ENOMEM;
             goto exit;
@@ -1230,13 +1272,13 @@ int rsa_sign(pufs_rsa_sign_t* arg)
         rt_free(msg);
     } else if (mode == RSA_X931) {
         ret = pufs_rsa_x931_sign(sig, type, n, arg->puk, prk, arg->hashtype,
-            arg->msg, arg->msglen);
+                                 arg->msg, arg->msglen);
     } else if (mode == RSA_P1V15) {
         ret = pufs_rsa_p1v15_sign(sig, type, n, arg->puk, prk, arg->hashtype,
-            arg->msg, arg->msglen);
+                                  arg->msg, arg->msglen);
     } else if (mode == RSA_PSS) {
         ret = pufs_rsa_pss_sign(sig, type, n, arg->puk, prk, arg->hashtype,
-            arg->msg, arg->msglen, arg->salt, arg->saltlen);
+                                arg->msg, arg->msglen, arg->salt, arg->saltlen);
     }
 exit:
     pufs_deinit();
@@ -1253,7 +1295,7 @@ exit:
     return ret;
 }
 
-int rsa_verify(pufs_rsa_verify_t* arg)
+int rsa_verify(pufs_rsa_verify_t *arg)
 {
     int ret;
     uint8_t mode = arg->rsamode;
@@ -1279,7 +1321,7 @@ int rsa_verify(pufs_rsa_verify_t* arg)
     get_from(sig, arg->sig, elen);
 
     if (mode == RSA_BASE) {
-        uint8_t* msg = rt_malloc(elen);
+        uint8_t *msg = rt_malloc(elen);
         if (msg == NULL) {
             ret = -ENOMEM;
             goto exit;
@@ -1288,14 +1330,14 @@ int rsa_verify(pufs_rsa_verify_t* arg)
         ret = pufs_rsa_verify(sig, type, n, arg->puk, msg);
         rt_free(msg);
     } else if (mode == RSA_X931) {
-        ret = pufs_rsa_x931_verify(sig, type, n, arg->puk, arg->msg,
-            arg->msglen);
+        ret =
+            pufs_rsa_x931_verify(sig, type, n, arg->puk, arg->msg, arg->msglen);
     } else if (mode == RSA_P1V15) {
         ret = pufs_rsa_p1v15_verify(sig, type, n, arg->puk, arg->msg,
-            arg->msglen);
+                                    arg->msglen);
     } else if (mode == RSA_PSS) {
         ret = pufs_rsa_pss_verify(sig, type, n, arg->puk, arg->hashtype,
-            arg->msg, arg->msglen);
+                                  arg->msg, arg->msglen);
     }
 exit:
     pufs_deinit();
@@ -1309,7 +1351,7 @@ exit:
     return ret;
 }
 
-static rt_err_t pufs_control(rt_device_t dev, int cmd, void* args)
+static rt_err_t pufs_control(rt_device_t dev, int cmd, void *args)
 {
     int ret;
 
@@ -1483,31 +1525,27 @@ static rt_err_t pufs_close(rt_device_t dev)
 }
 
 const static struct rt_device_ops pufs_ops = {
-    RT_NULL,
-    pufs_open,
-    pufs_close,
-    RT_NULL,
-    RT_NULL,
-    pufs_control,
+    RT_NULL, pufs_open, pufs_close, RT_NULL, RT_NULL, pufs_control,
 };
 
-static rt_size_t hwrng_read(rt_device_t dev, rt_off_t pos, void* buffer, rt_size_t size)
+static rt_size_t hwrng_read(rt_device_t dev, rt_off_t pos, void *buffer,
+                            rt_size_t size)
 {
     rt_size_t len = size;
 
     while (((uint64_t)buffer & 0x3) && len) {
-        *(uint8_t*)buffer = rt_regs->rn;
-        buffer = (uint8_t*)buffer + 1;
+        *(uint8_t *)buffer = rt_regs->rn;
+        buffer = (uint8_t *)buffer + 1;
         len--;
     }
     while (len >= 4) {
-        *(uint32_t*)buffer = rt_regs->rn;
+        *(uint32_t *)buffer = rt_regs->rn;
         buffer += 4;
         len -= 4;
     }
     while (len) {
-        *(uint8_t*)buffer = rt_regs->rn;
-        buffer = (uint8_t*)buffer + 1;
+        *(uint8_t *)buffer = rt_regs->rn;
+        buffer = (uint8_t *)buffer + 1;
         len--;
     }
 
@@ -1522,7 +1560,7 @@ int pufs_device_init(void)
 {
     int ret;
 
-    pufs_dev.base = rt_ioremap((void*)SECURITY_BASE_ADDR, SECURITY_IO_SIZE);
+    pufs_dev.base = rt_ioremap((void *)SECURITY_BASE_ADDR, SECURITY_IO_SIZE);
 
     if (kd_request_lock(HARDLOCK_PUFS)) {
         LOG_E("fail to request hardlock-%d\n", HARDLOCK_PUFS);
@@ -1558,11 +1596,11 @@ int pufs_device_init(void)
 }
 INIT_DEVICE_EXPORT(pufs_device_init);
 
-static int file_hash(int mode, char* file)
+static int file_hash(int mode, char *file)
 {
     int f;
     ssize_t size;
-    void* buf;
+    void *buf;
     int ret;
     uint8_t md[64];
     uint32_t mdlen;
@@ -1592,7 +1630,7 @@ static int file_hash(int mode, char* file)
         goto exit;
 
     while (size) {
-        update.msg = (void*)buf;
+        update.msg = (void *)buf;
         update.msglen = size > CHUNK_MAXLEN ? CHUNK_MAXLEN : size;
         read(f, buf, update.msglen);
         size -= update.msglen;
@@ -1620,7 +1658,7 @@ exit:
     return ret;
 }
 
-static int sha224sum(int argc, char** argv)
+static int sha224sum(int argc, char **argv)
 {
     if (argc < 2) {
         printf("usage: %s file\n", __func__);
@@ -1630,7 +1668,7 @@ static int sha224sum(int argc, char** argv)
     return file_hash(HASH_SHA_224, argv[1]);
 }
 
-static int sha256sum(int argc, char** argv)
+static int sha256sum(int argc, char **argv)
 {
     if (argc < 2) {
         printf("usage: %s file\n", __func__);
@@ -1640,7 +1678,7 @@ static int sha256sum(int argc, char** argv)
     return file_hash(HASH_SHA_256, argv[1]);
 }
 
-static int sha384sum(int argc, char** argv)
+static int sha384sum(int argc, char **argv)
 {
     if (argc < 2) {
         printf("usage: %s file\n", __func__);
@@ -1650,7 +1688,7 @@ static int sha384sum(int argc, char** argv)
     return file_hash(HASH_SHA_384, argv[1]);
 }
 
-static int sha512sum(int argc, char** argv)
+static int sha512sum(int argc, char **argv)
 {
     if (argc < 2) {
         printf("usage: %s file\n", __func__);

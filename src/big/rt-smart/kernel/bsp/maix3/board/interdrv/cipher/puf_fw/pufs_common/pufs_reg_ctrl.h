@@ -23,13 +23,14 @@
 #define __PUFS_REG_CTRL_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
+#include "pufs_common.h"
+#include <byteswap.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <byteswap.h>
-#include "pufs_common.h"
 
 /*****************************************************************************
  * Internal functions

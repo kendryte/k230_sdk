@@ -12,7 +12,6 @@ SRCS = $(wildcard $(LOCAL_SRC_DIR)/*.c)
 OBJS = $(patsubst %.c,%.o,$(SRCS))
 
 all: $(LIB)
-	@-rm -f $(OBJS)
 	echo "${PWD}/Makefile all"
 
 $(OBJS): %.o : %.c
@@ -24,5 +23,6 @@ $(LIB): $(OBJS)
 clean:
 	echo "${PWD}/Makefile clean"
 	-rm -rf $(LIB)
+	-rm -f $(OBJS)
 
 .PHONY: all clean

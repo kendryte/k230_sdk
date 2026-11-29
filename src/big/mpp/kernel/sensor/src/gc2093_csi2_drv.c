@@ -27,6 +27,9 @@
 #include "io.h"
 #include "drv_gpio.h"
 #include "k_board_config_comm.h"
+#ifndef BOARD_CSI2_CONN_MCLK_ID
+#define  BOARD_CSI2_CONN_MCLK_ID  SENSOR_MCLK2
+#endif
 
 #define pr_info(...) //rt_kprintf(__VA_ARGS__)
 #define pr_debug(...) //rt_kprintf(__VA_ARGS__)
@@ -1876,7 +1879,7 @@ static k_sensor_mode gc2093_mode_info[] = {
 #if defined(CONFIG_BOARD_K230_CANMV_RTT_EVB)
                 .setting.id = SENSOR_MCLK0,
 #else
-                .setting.id = SENSOR_MCLK2,
+                .setting.id = BOARD_CSI2_CONN_MCLK_ID,
 #endif
                 .setting.mclk_sel = SENSOR_PLL1_CLK_DIV4,
                 .setting.mclk_div = 25,
@@ -1920,7 +1923,7 @@ static k_sensor_mode gc2093_mode_info[] = {
         .mclk_setting = {
             {
                 .mclk_setting_en = K_TRUE,
-                .setting.id = SENSOR_MCLK2,
+                .setting.id = BOARD_CSI2_CONN_MCLK_ID,
                 .setting.mclk_sel = SENSOR_PLL1_CLK_DIV4,
                 .setting.mclk_div = 25,
             },
@@ -1966,7 +1969,7 @@ static k_sensor_mode gc2093_mode_info[] = {
 #if defined(CONFIG_BOARD_K230_CANMV_RTT_EVB)
                 .setting.id = SENSOR_MCLK0,
 #else
-                .setting.id = SENSOR_MCLK2,
+                .setting.id = BOARD_CSI2_CONN_MCLK_ID,
 #endif
                 .setting.mclk_sel = SENSOR_PLL1_CLK_DIV4,
                 .setting.mclk_div = 25,
@@ -2010,7 +2013,7 @@ static k_sensor_mode gc2093_mode_info[] = {
         .mclk_setting = {
             {
                 .mclk_setting_en = K_TRUE,
-                .setting.id = SENSOR_MCLK2,
+                .setting.id = BOARD_CSI2_CONN_MCLK_ID,
                 .setting.mclk_sel = SENSOR_PLL1_CLK_DIV4,
                 .setting.mclk_div = 25,
             },

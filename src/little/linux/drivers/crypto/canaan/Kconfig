@@ -1,9 +1,31 @@
 # SPDX-License-Identifier: GPL-2.0
 #
-# k230 AES-GCM configuration
-#
+
+choice
+    prompt "Crypto accelerator type"
+    default CRYPTO_DEV_FRAMEWORK
+
+config CRYPTO_DEV_STANDALONE
+    bool "Support for standalone"
+    help
+        This driver interfaces with the standalone cryptographic module.
+
+config CRYPTO_DEV_FRAMEWORK
+    bool "Support for crypto framework"
+    help
+        This driver interfaces with the crypto framework module.
+
+endchoice
+
+config CRYPTO_DEV_KENDRYTE_PUF
+    tristate "Support for K230 PUF"
+    depends on CRYPTO_DEV_STANDALONE
+    help
+        This driver interfaces with the hardware puf.
+
 config CRYPTO_DEV_KENDRYTE_CRYP
     tristate "Support for K230 crypto accelerators"
+    depends on CRYPTO_DEV_FRAMEWORK
     select CRYPTO_AES
     select CRYPTO_BLKCIPHER
     help
@@ -12,6 +34,7 @@ config CRYPTO_DEV_KENDRYTE_CRYP
 
 config CRYPTO_DEV_KENDRYTE_HASH
     tristate "Support for K230 sha256 accelerators"
+    depends on CRYPTO_DEV_FRAMEWORK
     select CRYPTO_HASH
     select CRYPTO_SHA256
     help
@@ -20,7 +43,11 @@ config CRYPTO_DEV_KENDRYTE_HASH
 
 config CRYPTO_DEV_KENDRYTE_RSA
     tristate "Support for k230 rsa-2048 accelerator"
+    depends on CRYPTO_DEV_FRAMEWORK
     select CRYPTO_SKCIPHER
     help
         This driver interfaces with the hardware rsa accelerator.
         Supporting rsa algo.
+
+
+

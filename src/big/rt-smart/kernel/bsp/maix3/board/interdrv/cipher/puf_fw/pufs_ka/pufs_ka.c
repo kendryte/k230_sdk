@@ -18,22 +18,22 @@
  * ANY WAY RELATED TO THIS SOFTWARE WILL NOT EXCEED THE AMOUNT OF FEES,
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
+#include "pufs_internal.h"
+#include "pufs_ka_internal.h"
+#include "pufs_rt_internal.h"
 #include <stdio.h>
 #include <string.h>
-#include "pufs_internal.h"
-#include "pufs_rt_internal.h"
-#include "pufs_ka_internal.h"
 
-struct pufs_ka_regs* ka_regs = NULL;
-struct pufs_kwp_regs* kwp_regs = NULL;
+struct pufs_ka_regs *ka_regs = NULL;
+struct pufs_kwp_regs *kwp_regs = NULL;
 
 /*****************************************************************************
  * Macros
  ****************************************************************************/
 #define IV_BLOCK_SIZE 16
-#define SK_SIZE 4
-#define PK_SIZE 4
-#define SS_SIZE 4
+#define SK_SIZE       4
+#define PK_SIZE       4
+#define SS_SIZE       4
 
 /*****************************************************************************
  * Static functions
@@ -47,7 +47,7 @@ struct pufs_kwp_regs* kwp_regs = NULL;
  * @return             SUCCESS on success, otherwise an error code.
  */
 static pufs_status_t ka_skslot_check(bool valid, pufs_ka_slot_t slot,
-    uint32_t keybits)
+                                     uint32_t keybits)
 {
     // check keybits
     switch (slot) {
@@ -100,7 +100,9 @@ static pufs_status_t ka_skslot_check(bool valid, pufs_ka_slot_t slot,
             idx = slot - SK128_0;
             tagbase = 0x30;
             key_info = ka_regs->sk[idx];
-            if (((key_info & SK_KEY_VAILD_MASK) == 0) || (((key_info & SK_KEY_SIZE_MASK) >> 4) != keybits) || (((key_info & SK_KEY_TAG_MASK) >> 16) != (tagbase + idx)))
+            if (((key_info & SK_KEY_VAILD_MASK) == 0) ||
+                (((key_info & SK_KEY_SIZE_MASK) >> 4) != keybits) ||
+                (((key_info & SK_KEY_TAG_MASK) >> 16) != (tagbase + idx)))
                 return E_INVALID;
             break;
         case SK256_0:
@@ -110,7 +112,10 @@ static pufs_status_t ka_skslot_check(bool valid, pufs_ka_slot_t slot,
             idx = slot - SK256_0;
             tagbase = 0x50;
             key_info = ka_regs->sk[2 * idx];
-            if (((key_info & SK_KEY_VAILD_MASK) == 0) || (((key_info & SK_KEY_SIZE_MASK) >> 4) != keybits) || (((key_info & SK_KEY_TAG_MASK) >> 16) != (tagbase + idx)) || (ka_regs->sk[2 * idx + 1] != ((tagbase + idx) << 16)))
+            if (((key_info & SK_KEY_VAILD_MASK) == 0) ||
+                (((key_info & SK_KEY_SIZE_MASK) >> 4) != keybits) ||
+                (((key_info & SK_KEY_TAG_MASK) >> 16) != (tagbase + idx)) ||
+                (ka_regs->sk[2 * idx + 1] != ((tagbase + idx) << 16)))
                 return E_INVALID;
             break;
         case SK512_0:
@@ -118,7 +123,12 @@ static pufs_status_t ka_skslot_check(bool valid, pufs_ka_slot_t slot,
             idx = slot - SK512_0;
             tagbase = 0x60;
             key_info = ka_regs->sk[4 * idx];
-            if (((key_info & SK_KEY_VAILD_MASK) == 0) || (((key_info & SK_KEY_SIZE_MASK) >> 4) != keybits) || (((key_info & SK_KEY_TAG_MASK) >> 16) != (tagbase + idx)) || (ka_regs->sk[4 * idx + 1] != ((tagbase + idx) << 16)) || (ka_regs->sk[4 * idx + 2] != ((tagbase + idx) << 16)) || (ka_regs->sk[4 * idx + 3] != ((tagbase + idx) << 16)))
+            if (((key_info & SK_KEY_VAILD_MASK) == 0) ||
+                (((key_info & SK_KEY_SIZE_MASK) >> 4) != keybits) ||
+                (((key_info & SK_KEY_TAG_MASK) >> 16) != (tagbase + idx)) ||
+                (ka_regs->sk[4 * idx + 1] != ((tagbase + idx) << 16)) ||
+                (ka_regs->sk[4 * idx + 2] != ((tagbase + idx) << 16)) ||
+                (ka_regs->sk[4 * idx + 3] != ((tagbase + idx) << 16)))
                 return E_INVALID;
             break;
         default:
@@ -137,7 +147,7 @@ static pufs_status_t ka_skslot_check(bool valid, pufs_ka_slot_t slot,
  * @return SUCCESS on success, otherwise an error code.
  */
 static pufs_status_t ka_prkslot_check(bool valid, pufs_ka_slot_t slot,
-    uint32_t keybits)
+                                      uint32_t keybits)
 {
     // check keybits
     if ((slot < PRK_0) || (slot > PRK_2))
@@ -150,7 +160,8 @@ static pufs_status_t ka_prkslot_check(bool valid, pufs_ka_slot_t slot,
         int idx = slot - PRK_0;
         uint32_t ka_prk = ka_regs->pk[idx];
 
-        if (((ka_prk & PK_KEY_VAILD_MASK) == 0) || (((ka_prk & PK_KEY_SIZE_MASK) >> 4) != keybits))
+        if (((ka_prk & PK_KEY_VAILD_MASK) == 0) ||
+            (((ka_prk & PK_KEY_SIZE_MASK) >> 4) != keybits))
             return E_INVALID;
     }
 
@@ -252,7 +263,7 @@ static pufs_status_t pufs_kwp_start(void)
  * _keyslot_check()
  */
 pufs_status_t _keyslot_check(bool valid, pufs_key_type_t keytype, uint32_t slot,
-    uint32_t keybits)
+                             uint32_t keybits)
 {
     switch (keytype) {
     case SWKEY:
@@ -376,7 +387,7 @@ int get_key_slot_idx(pufs_key_type_t keytype, uint32_t keyslot)
 /**
  * pufs_get_ss_keybits()
  */
-pufs_status_t pufs_get_ss_keybits(uint32_t* keybits, pufs_ka_slot_t keyslot)
+pufs_status_t pufs_get_ss_keybits(uint32_t *keybits, pufs_ka_slot_t keyslot)
 {
     pufs_status_t check;
     if ((check = ka_ssslot_check(keyslot)) != SUCCESS)
@@ -394,13 +405,13 @@ pufs_status_t pufs_get_ss_keybits(uint32_t* keybits, pufs_ka_slot_t keyslot)
  ****************************************************************************/
 void pufs_ka_module_init(uint32_t ka_offset)
 {
-    ka_regs = (struct pufs_ka_regs*)(pufs_context.base_addr + ka_offset);
+    ka_regs = (struct pufs_ka_regs *)(pufs_context.base_addr + ka_offset);
     version_check(KA_VERSION, ka_regs->version);
 }
 
 void pufs_kwp_module_init(uint32_t kwp_offset)
 {
-    kwp_regs = (struct pufs_kwp_regs*)(pufs_context.base_addr + kwp_offset);
+    kwp_regs = (struct pufs_kwp_regs *)(pufs_context.base_addr + kwp_offset);
     version_check(KWP_VERSION, kwp_regs->version);
 }
 /**
@@ -414,9 +425,10 @@ void kwp_cfg_print(void)
         printf("reg[%d] = 0x%x\n", i, *((uint32_t *)kwp_regs+i));
     }
     */
-    printf("\nversion=0x%x, interrupt=0x%x, feature=0x%x, status=0x%x, start=0x%x, cfg=0x%x\n",
-        kwp_regs->version, kwp_regs->interrupt, kwp_regs->feature, kwp_regs->status, kwp_regs->start,
-        kwp_regs->cfg);
+    printf("\nversion=0x%x, interrupt=0x%x, feature=0x%x, status=0x%x, "
+           "start=0x%x, cfg=0x%x\n",
+           kwp_regs->version, kwp_regs->interrupt, kwp_regs->feature,
+           kwp_regs->status, kwp_regs->start, kwp_regs->cfg);
     for (int i = 0; i < 4; i++) {
         printf("iv[%d] = 0x%x\n", i, kwp_regs->iv[i]);
     }
@@ -427,12 +439,12 @@ void kwp_cfg_print(void)
 void ka_cfg_print(void)
 {
     for (int i = 0; i < sizeof(struct pufs_ka_regs) / 4; i++) {
-        printf("reg[%d] = 0x%x\n", i, *((uint32_t*)ka_regs + i));
+        printf("reg[%d] = 0x%x\n", i, *((uint32_t *)ka_regs + i));
     }
 }
 pufs_status_t pufs_import_plaintext_key(pufs_key_type_t keytype,
-    pufs_ka_slot_t slot, const uint8_t* key,
-    uint32_t keybits)
+                                        pufs_ka_slot_t slot, const uint8_t *key,
+                                        uint32_t keybits)
 {
     // kwp_cfg_print();
     // ka_cfg_print();
@@ -467,7 +479,7 @@ pufs_status_t pufs_import_plaintext_key(pufs_key_type_t keytype,
     memset(pufs_buffer, 0, KWP_KEY_MAXLEN);
     memcpy(pufs_buffer, key, b2B(keybits));
 
-    uint32_t* buf = (uint32_t*)pufs_buffer;
+    uint32_t *buf = (uint32_t *)pufs_buffer;
     for (int i = 0; i < KWP_KEY_MAXLEN / 4; ++i)
         kwp_regs->key[i] = be2le(buf[i]);
 
@@ -484,9 +496,9 @@ pufs_status_t pufs_import_plaintext_key(pufs_key_type_t keytype,
  * @param[in] keybits  Key length in bits.
  * @return             SUCCESS on success, otherwise an error code.
  */
-pufs_status_t pufs_export_plaintext_key(
-    pufs_key_type_t keytype, pufs_ka_slot_t slot, uint8_t* key,
-    uint32_t keybits)
+pufs_status_t pufs_export_plaintext_key(pufs_key_type_t keytype,
+                                        pufs_ka_slot_t slot, uint8_t *key,
+                                        uint32_t keybits)
 {
     pufs_status_t check;
     // keytype MUST be either SSKEY or PRKEY
@@ -519,9 +531,9 @@ pufs_status_t pufs_export_plaintext_key(
     if ((check = pufs_kwp_start()) != SUCCESS)
         return check;
 
-    memcpy(key, (void*)kwp_regs->key, b2B(keybits));
+    memcpy(key, (void *)kwp_regs->key, b2B(keybits));
 
-    uint32_t* key32 = (uint32_t*)key;
+    uint32_t *key32 = (uint32_t *)key;
     for (size_t i = 0; i < b2B(keybits) / 4; ++i)
         key32[i] = be2le(key32[i]);
 
@@ -530,10 +542,12 @@ pufs_status_t pufs_export_plaintext_key(
 /**
  * @see _pufs_import_wrapped_key().
  */
-pufs_status_t _pufs_import_wrapped_key(
-    pufs_key_type_t keytype, pufs_ka_slot_t slot, const uint8_t* key,
-    uint32_t keybits, pufs_ka_slot_t kekslot, uint32_t kekbits,
-    pufs_key_wrap_t keywrap, const uint8_t* iv)
+pufs_status_t _pufs_import_wrapped_key(pufs_key_type_t keytype,
+                                       pufs_ka_slot_t slot, const uint8_t *key,
+                                       uint32_t keybits, pufs_ka_slot_t kekslot,
+                                       uint32_t kekbits,
+                                       pufs_key_wrap_t keywrap,
+                                       const uint8_t *iv)
 {
     pufs_status_t check;
     // keytype MUST be either SSKEY or PRKEY
@@ -615,7 +629,7 @@ pufs_status_t _pufs_import_wrapped_key(
     kwp_regs->cfg = val32;
 
     if (iv != NULL) {
-        uint32_t* iv32 = (uint32_t*)iv;
+        uint32_t *iv32 = (uint32_t *)iv;
         for (int i = 0; i < IV_BLOCK_SIZE / 4; ++i)
             kwp_regs->iv[i] = be2le(iv32[i]);
     }
@@ -623,7 +637,7 @@ pufs_status_t _pufs_import_wrapped_key(
     memset(pufs_buffer, 0, KWP_KEY_MAXLEN);
     memcpy(pufs_buffer, key, inkeylen);
 
-    uint32_t* buf = (uint32_t*)pufs_buffer;
+    uint32_t *buf = (uint32_t *)pufs_buffer;
     for (int i = 0; i < KWP_KEY_MAXLEN / 4; ++i)
         kwp_regs->key[i] = be2le(buf[i]);
 
@@ -639,10 +653,12 @@ pufs_status_t _pufs_import_wrapped_key(
 /**
  * _pufs_export_wrapped_key()
  */
-pufs_status_t _pufs_export_wrapped_key(
-    pufs_key_type_t keytype, pufs_ka_slot_t slot, uint8_t* key,
-    uint32_t keybits, pufs_ka_slot_t kekslot, uint32_t kekbits,
-    pufs_key_wrap_t keywrap, const uint8_t* iv)
+pufs_status_t _pufs_export_wrapped_key(pufs_key_type_t keytype,
+                                       pufs_ka_slot_t slot, uint8_t *key,
+                                       uint32_t keybits, pufs_ka_slot_t kekslot,
+                                       uint32_t kekbits,
+                                       pufs_key_wrap_t keywrap,
+                                       const uint8_t *iv)
 {
     pufs_status_t check;
     // keytype MUST be either SSKEY or PRKEY
@@ -725,7 +741,7 @@ pufs_status_t _pufs_export_wrapped_key(
     kwp_regs->cfg = val32;
 
     if (iv != NULL) {
-        uint32_t* iv32 = (uint32_t*)iv;
+        uint32_t *iv32 = (uint32_t *)iv;
         for (int i = 0; i < IV_BLOCK_SIZE / 4; ++i)
             kwp_regs->iv[i] = be2le(iv32[i]);
     }
@@ -733,9 +749,9 @@ pufs_status_t _pufs_export_wrapped_key(
     if ((check = pufs_kwp_start()) != SUCCESS)
         return check;
 
-    memcpy(key, (void*)kwp_regs->key, outkeylen);
+    memcpy(key, (void *)kwp_regs->key, outkeylen);
 
-    uint32_t* key32 = (uint32_t*)key;
+    uint32_t *key32 = (uint32_t *)key;
     for (size_t i = 0; i < outkeylen / 4; ++i)
         key32[i] = be2le(key32[i]);
 
@@ -745,7 +761,7 @@ pufs_status_t _pufs_export_wrapped_key(
  * pufs_clear_key()
  */
 pufs_status_t pufs_clear_key(pufs_key_type_t keytype, pufs_ka_slot_t slot,
-    uint32_t keybits)
+                             uint32_t keybits)
 {
     pufs_status_t check;
     // keytype MUST be one of SSKEY, PRKEY, or SHARESEC

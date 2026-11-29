@@ -141,7 +141,7 @@ typedef struct
 {
     void *stream; /* the virtual address of stream */
     k_u64 phys_addr; /* the physics address of stream */
-    k_u32 len; /* stream lenth, by bytes */
+    k_u32 len; /* stream length, by bytes */
     k_u64 time_stamp; /* frame time stamp */
     k_u32 seq; /* frame seq, if stream is not a valid frame,seq is 0 */
 } k_audio_stream;

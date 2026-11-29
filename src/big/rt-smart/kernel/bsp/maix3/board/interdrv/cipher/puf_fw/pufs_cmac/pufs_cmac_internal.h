@@ -23,35 +23,36 @@
 #define __PUFS_CMAC_INTERNAL_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #include "pufs_cmac.h"
 #include "pufs_cmac_regs.h"
 #include "pufs_crypto_internal.h"
 
-/*****************************************************************************
- * Macros
- ****************************************************************************/
+    /*****************************************************************************
+     * Macros
+     ****************************************************************************/
 
 #define CMAC_VERSION 0x33384200
 
-/*****************************************************************************
- * Variables
- ****************************************************************************/
+    /*****************************************************************************
+     * Variables
+     ****************************************************************************/
 
-extern struct pufs_cmac_regs *cmac_regs;
+    extern struct pufs_cmac_regs *cmac_regs;
 
-/*****************************************************************************
- * Enumerations
- ****************************************************************************/
-/**
- * enum type for CMAC context protection
- */
-typedef enum {
-    CMAC_AVAILABLE,
-    CMAC_CMAC,
-} cmac_op;
+    /*****************************************************************************
+     * Enumerations
+     ****************************************************************************/
+    /**
+     * enum type for CMAC context protection
+     */
+    typedef enum {
+        CMAC_AVAILABLE,
+        CMAC_CMAC,
+    } cmac_op;
 
 /*****************************************************************************
  * Structures
@@ -69,21 +70,20 @@ typedef enum {
  *  7. buffer for incomplete-block input: buff, buflen
  */
 #define CMAC_BLOCK_SIZE 16
-struct pufs_cmac_context
-{
-    uint8_t buff[CMAC_BLOCK_SIZE];
-    uint8_t key[SW_KEY_MAXLEN];
-    uint8_t state[DGST_INT_STATE_LEN];
-    uint32_t buflen;
-    uint32_t keybits;
-    uint32_t minlen;
-    uint32_t keyslot;
-    pufs_key_type_t keytype;
-    cmac_op op;
-    pufs_cipher_t cipher;
-    bool start;
-    pufs_crypto_io_ctx_st *crypto_io_ctx;
-};
+    struct pufs_cmac_context {
+        uint8_t buff[CMAC_BLOCK_SIZE];
+        uint8_t key[SW_KEY_MAXLEN];
+        uint8_t state[DGST_INT_STATE_LEN];
+        uint32_t buflen;
+        uint32_t keybits;
+        uint32_t minlen;
+        uint32_t keyslot;
+        pufs_key_type_t keytype;
+        cmac_op op;
+        pufs_cipher_t cipher;
+        bool start;
+        pufs_crypto_io_ctx_st *crypto_io_ctx;
+    };
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

@@ -19,20 +19,20 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
+#include "pufs_dma_internal.h"
+#include "pufs_internal.h"
+#include "pufs_rt_internal.h"
+#include <cache.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <cache.h>
-#include "pufs_internal.h"
-#include "pufs_dma_internal.h"
-#include "pufs_rt_internal.h"
 
-struct pufs_dma pufs_dma = { .regs = NULL,
-    .read_addr = 0x0,
-    .read_virt_addr = 0x0,
-    .write_addr = 0x0,
-    .write_virt_addr = 0x0,
-    .buff_size = 0 };
+struct pufs_dma pufs_dma = {.regs = NULL,
+                            .read_addr = 0x0,
+                            .read_virt_addr = 0x0,
+                            .write_addr = 0x0,
+                            .write_virt_addr = 0x0,
+                            .buff_size = 0};
 
 /*****************************************************************************
  * Macros
@@ -42,12 +42,13 @@ struct pufs_dma pufs_dma = { .regs = NULL,
 /*****************************************************************************
  * Static functions
  ****************************************************************************/
-static void init_dma_buffer_v2(uintptr_t write_addr, uintptr_t read_addr, size_t buff_size)
+static void init_dma_buffer_v2(uintptr_t write_addr, uintptr_t read_addr,
+                               size_t buff_size)
 {
 #ifndef BAREMETAL
     char buff[30];
     int fd;
-    void* mapped_addr;
+    void *mapped_addr;
 
     if (buff_size == 0) {
         if ((fd = open(SYS_CLASS_PATH "udmabuf0/size", O_RDONLY)) == -1)
@@ -64,7 +65,9 @@ static void init_dma_buffer_v2(uintptr_t write_addr, uintptr_t read_addr, size_t
         if (buff_size > strtoul(buff, NULL, 10))
             buff_size = strtoul(buff, NULL, 10);
         if (debug_api)
-            printf("[DEBUG] DMA buffer udmabuf[01] has size 0x%08" PRIxPTR ".\n", buff_size);
+            printf("[DEBUG] DMA buffer udmabuf[01] has size 0x%08" PRIxPTR
+                   ".\n",
+                   buff_size);
     }
 
     if (read_addr == (size_t)-1) {
@@ -75,7 +78,8 @@ static void init_dma_buffer_v2(uintptr_t write_addr, uintptr_t read_addr, size_t
         read_addr = strtol(buff, NULL, 16);
         close(fd);
         if (debug_api)
-            printf("[DEBUG] udmabuf0 at physical address 0x%08" PRIxPTR ".\n", read_addr);
+            printf("[DEBUG] udmabuf0 at physical address 0x%08" PRIxPTR ".\n",
+                   read_addr);
     }
 
     if (write_addr == (size_t)-1) {
@@ -86,15 +90,20 @@ static void init_dma_buffer_v2(uintptr_t write_addr, uintptr_t read_addr, size_t
         write_addr = strtol(buff, NULL, 16);
         close(fd);
         if (debug_api)
-            printf("[DEBUG] udmabuf1 at physical address 0x%08" PRIxPTR ".\n", write_addr);
+            printf("[DEBUG] udmabuf1 at physical address 0x%08" PRIxPTR ".\n",
+                   write_addr);
     }
 
-    if ((mapped_addr = mmap(NULL, buff_size, PROT_READ | PROT_WRITE, MAP_SHARED, memfd, read_addr)) == (void*)-1)
-        err(1, "mmap to read_addr 0x%08" PRIxPTR " failed", (uintptr_t)read_addr);
+    if ((mapped_addr = mmap(NULL, buff_size, PROT_READ | PROT_WRITE, MAP_SHARED,
+                            memfd, read_addr)) == (void *)-1)
+        err(1, "mmap to read_addr 0x%08" PRIxPTR " failed",
+            (uintptr_t)read_addr);
     pufs_dma.read_virt_addr = (uintptr_t)mapped_addr;
 
-    if ((mapped_addr = mmap(NULL, buff_size, PROT_READ | PROT_WRITE, MAP_SHARED, memfd, write_addr)) == (void*)-1)
-        err(1, "mmap to write_addr 0x%08" PRIxPTR " failed", (uintptr_t)write_addr);
+    if ((mapped_addr = mmap(NULL, buff_size, PROT_READ | PROT_WRITE, MAP_SHARED,
+                            memfd, write_addr)) == (void *)-1)
+        err(1, "mmap to write_addr 0x%08" PRIxPTR " failed",
+            (uintptr_t)write_addr);
     pufs_dma.write_virt_addr = (uintptr_t)mapped_addr;
 #else
 #ifndef DMADIRECT
@@ -108,12 +117,11 @@ static void init_dma_buffer_v2(uintptr_t write_addr, uintptr_t read_addr, size_t
 }
 
 // In SGDMA mode, we use write address as descriptor base address.
-static pufs_status_t dma_gen_sg_desc_list(pufs_dma_sg_internal_desc_st* inter_sg_descs,
-    uintptr_t inter_sg_descs_raw,
-    pufs_dma_sg_desc_st* sg_descs,
-    uint32_t descs_length,
-    bool set_head,
-    bool set_tail)
+static pufs_status_t
+dma_gen_sg_desc_list(pufs_dma_sg_internal_desc_st *inter_sg_descs,
+                     uintptr_t inter_sg_descs_raw,
+                     pufs_dma_sg_desc_st *sg_descs, uint32_t descs_length,
+                     bool set_head, bool set_tail)
 {
     uint32_t offset = 0, cfg;
     if (inter_sg_descs == NULL || sg_descs == NULL) {
@@ -124,7 +132,11 @@ static pufs_status_t dma_gen_sg_desc_list(pufs_dma_sg_internal_desc_st* inter_sg
         inter_sg_descs[index].write_addr = le2be(sg_descs[index].write_addr);
         inter_sg_descs[index].read_addr = le2be(sg_descs[index].read_addr);
         inter_sg_descs[index].length = le2be(sg_descs[index].length);
-        inter_sg_descs[index].next = (index + 1 < descs_length) ? le2be(inter_sg_descs_raw + ((index + 1) * sizeof(pufs_dma_sg_internal_desc_st))) : 0x0;
+        inter_sg_descs[index].next =
+            (index + 1 < descs_length)
+                ? le2be(inter_sg_descs_raw +
+                        ((index + 1) * sizeof(pufs_dma_sg_internal_desc_st)))
+                : 0x0;
 
         cfg = 0;
         if (index == 0 && set_head)
@@ -148,7 +160,7 @@ static pufs_status_t dma_gen_sg_desc_list(pufs_dma_sg_internal_desc_st* inter_sg
 /*****************************************************************************
  * Internal functions
  ****************************************************************************/
-int dma_write_rwcfg(const uint8_t* out, const uint8_t* in, uint32_t len)
+int dma_write_rwcfg(const uint8_t *out, const uint8_t *in, uint32_t len)
 {
     pufs_dma.regs->dsc_cfg_2 = len;
 
@@ -156,8 +168,9 @@ int dma_write_rwcfg(const uint8_t* out, const uint8_t* in, uint32_t len)
     UNUSED(out);
     if (in != NULL) {
         if (len > pufs_dma.buff_size)
-            errx(1, "The input exceeds DMA buffer size 0x%08" PRIxPTR ".\n", pufs_dma.buff_size);
-        memcpy((void*)pufs_dma.write_virt_addr, in, len);
+            errx(1, "The input exceeds DMA buffer size 0x%08" PRIxPTR ".\n",
+                 pufs_dma.buff_size);
+        memcpy((void *)pufs_dma.write_virt_addr, in, len);
     }
 
     pufs_dma.regs->dsc_cfg_0 = pufs_dma.write_addr;
@@ -169,32 +182,38 @@ int dma_write_rwcfg(const uint8_t* out, const uint8_t* in, uint32_t len)
     pufs_dma.read_virt_addr = 0;
     pufs_dma.buff_size = len;
     if (len && in) {
-        if ((((uint64_t)in > USER_VADDR_START) && ((uint64_t)in < USER_VADDR_TOP)) || (len & 0x3f) || ((uint64_t)in & 0x3f)) {
+        if ((((uint64_t)in > USER_VADDR_START) &&
+             ((uint64_t)in < USER_VADDR_TOP)) ||
+            (len & 0x3f) || ((uint64_t)in & 0x3f)) {
             pufs_dma.write_virt_addr = (uintptr_t)rt_malloc(len);
             if (pufs_dma.write_virt_addr == 0) {
                 LOG_ERROR("No memory");
                 return -ENOMEM;
             }
-            if (0 == lwp_get_from_user((void*)pufs_dma.write_virt_addr, (void*)in, len))
-                memcpy((void*)pufs_dma.write_virt_addr, in, len);
+            if (0 == lwp_get_from_user((void *)pufs_dma.write_virt_addr,
+                                       (void *)in, len))
+                memcpy((void *)pufs_dma.write_virt_addr, in, len);
         } else {
             pufs_dma.write_virt_addr = (uint64_t)in;
         }
-        rt_hw_cpu_dcache_clean((void*)pufs_dma.write_virt_addr, len);
+        rt_hw_cpu_dcache_clean((void *)pufs_dma.write_virt_addr, len);
     }
     if (len && out) {
-        if ((((uint64_t)out > USER_VADDR_START) && ((uint64_t)out < USER_VADDR_TOP)) || (len & 0x3f) || ((uint64_t)out & 0x3f)) {
+        if ((((uint64_t)out > USER_VADDR_START) &&
+             ((uint64_t)out < USER_VADDR_TOP)) ||
+            (len & 0x3f) || ((uint64_t)out & 0x3f)) {
             pufs_dma.read_virt_addr = (uintptr_t)rt_malloc(len);
             if (pufs_dma.read_virt_addr == 0) {
-                if (pufs_dma.write_virt_addr && pufs_dma.write_virt_addr != pufs_dma.write_addr)
-                    rt_free((void*)pufs_dma.write_virt_addr);
+                if (pufs_dma.write_virt_addr &&
+                    pufs_dma.write_virt_addr != pufs_dma.write_addr)
+                    rt_free((void *)pufs_dma.write_virt_addr);
                 LOG_ERROR("No memory");
                 return -ENOMEM;
             }
         } else {
             pufs_dma.read_virt_addr = (uint64_t)out;
         }
-        rt_hw_cpu_dcache_invalidate((void*)pufs_dma.read_virt_addr, len);
+        rt_hw_cpu_dcache_invalidate((void *)pufs_dma.read_virt_addr, len);
     }
     pufs_dma.regs->dsc_cfg_0 = (uintptr_t)pufs_dma.write_virt_addr;
     pufs_dma.regs->dsc_cfg_1 = (uintptr_t)pufs_dma.read_virt_addr;
@@ -215,34 +234,41 @@ int dma_wait_done(void)
     }
 
     if (pufs_dma.read_virt_addr) {
-        rt_hw_cpu_dcache_invalidate((void*)pufs_dma.read_virt_addr, pufs_dma.buff_size);
+        rt_hw_cpu_dcache_invalidate((void *)pufs_dma.read_virt_addr,
+                                    pufs_dma.buff_size);
         if (pufs_dma.read_virt_addr != pufs_dma.read_addr) {
-            if (0 == lwp_put_to_user((void*)pufs_dma.read_addr, (void*)pufs_dma.read_virt_addr, pufs_dma.buff_size))
-                memcpy((void*)pufs_dma.read_addr, (void*)pufs_dma.read_virt_addr, pufs_dma.buff_size);
-            rt_free((void*)pufs_dma.read_virt_addr);
+            if (0 == lwp_put_to_user((void *)pufs_dma.read_addr,
+                                     (void *)pufs_dma.read_virt_addr,
+                                     pufs_dma.buff_size))
+                memcpy((void *)pufs_dma.read_addr,
+                       (void *)pufs_dma.read_virt_addr, pufs_dma.buff_size);
+            rt_free((void *)pufs_dma.read_virt_addr);
         }
     }
-    if (pufs_dma.write_virt_addr && pufs_dma.write_virt_addr != pufs_dma.write_addr)
-        rt_free((void*)pufs_dma.write_virt_addr);
+    if (pufs_dma.write_virt_addr &&
+        pufs_dma.write_virt_addr != pufs_dma.write_addr)
+        rt_free((void *)pufs_dma.write_virt_addr);
 
     return ret;
 }
 
-pufs_status_t dma_write_sgcfg(pufs_dma_sg_desc_st* descs, uint32_t descs_len, pufs_dma_sg_desc_opts_st* opts)
+pufs_status_t dma_write_sgcfg(pufs_dma_sg_desc_st *descs, uint32_t descs_len,
+                              pufs_dma_sg_desc_opts_st *opts)
 {
     bool head = true, tail = true;
     pufs_status_t check;
-    pufs_dma_sg_internal_desc_st* inter_descs;
+    pufs_dma_sg_internal_desc_st *inter_descs;
 #ifndef DMADIRECT
-    inter_descs = (pufs_dma_sg_internal_desc_st*)pufs_dma.write_virt_addr;
+    inter_descs = (pufs_dma_sg_internal_desc_st *)pufs_dma.write_virt_addr;
 #else
-    inter_descs = (pufs_dma_sg_internal_desc_st*)pufs_dma.write_addr;
+    inter_descs = (pufs_dma_sg_internal_desc_st *)pufs_dma.write_addr;
 #endif /* DMADIRECT */
     if (opts != NULL) {
         head = opts->head;
         tail = opts->tail;
     }
-    if ((check = dma_gen_sg_desc_list(inter_descs, pufs_dma.write_addr, descs, descs_len, head, tail)) != SUCCESS)
+    if ((check = dma_gen_sg_desc_list(inter_descs, pufs_dma.write_addr, descs,
+                                      descs_len, head, tail)) != SUCCESS)
         return check;
     pufs_dma.regs->dsc_cfg_3 = pufs_dma.write_addr;
 
@@ -252,11 +278,11 @@ pufs_status_t dma_write_sgcfg(pufs_dma_sg_desc_st* descs, uint32_t descs_len, pu
 #ifndef DMADIRECT
 void clear_dma_read(uint32_t len)
 {
-    memset((void*)pufs_dma.read_virt_addr, 0x0, len);
+    memset((void *)pufs_dma.read_virt_addr, 0x0, len);
 }
 #endif /* DMADIRECT */
 
-pufs_status_t pufs_dump_rand_dma(uint8_t* rand, uint32_t len, bool entropy)
+pufs_status_t pufs_dump_rand_dma(uint8_t *rand, uint32_t len, bool entropy)
 {
     uint32_t val32;
     // check feature
@@ -296,13 +322,14 @@ pufs_status_t pufs_dump_rand_dma(uint8_t* rand, uint32_t len, bool entropy)
 }
 
 #ifndef DMADIRECT
-void dma_read_output(uint8_t* addr, uint32_t len)
+void dma_read_output(uint8_t *addr, uint32_t len)
 {
-    memcpy(addr, (void*)pufs_dma.read_virt_addr, len);
+    memcpy(addr, (void *)pufs_dma.read_virt_addr, len);
 }
 #endif /* DMADIRECT */
 
-void dma_write_key_config_0(pufs_key_type_t keytype, pufs_algo_type_t algo, uint32_t size, uint32_t slot_index)
+void dma_write_key_config_0(pufs_key_type_t keytype, pufs_algo_type_t algo,
+                            uint32_t size, uint32_t slot_index)
 {
     uint32_t value = 0;
     value |= slot_index << DMA_KEY_CFG_0_KEY_IDX_BITS;
@@ -329,7 +356,8 @@ void dma_write_cl_config_0(uint32_t value)
     pufs_dma.regs->cl_cfg_0 = value;
 }
 
-void dma_write_data_block_config(bool head, bool tail, bool dn_intrpt, bool dn_pause, uint32_t offset)
+void dma_write_data_block_config(bool head, bool tail, bool dn_intrpt,
+                                 bool dn_pause, uint32_t offset)
 {
     uint32_t value = 0;
     if (head)
@@ -345,7 +373,8 @@ void dma_write_data_block_config(bool head, bool tail, bool dn_intrpt, bool dn_p
     pufs_dma.regs->dsc_cfg_4 = value;
 }
 
-void dma_write_data_dsc_config(pufs_dma_sg_desc_opts_st* opts, pufs_dma_dsc_attr_st* attr, bool no_crypto)
+void dma_write_data_dsc_config(pufs_dma_sg_desc_opts_st *opts,
+                               pufs_dma_dsc_attr_st *attr, bool no_crypto)
 {
     uint32_t value = 0;
 
@@ -381,7 +410,7 @@ void dma_write_start(void)
     pufs_dma.regs->start = 0x1;
 }
 
-bool dma_check_busy_status(uint32_t* status)
+bool dma_check_busy_status(uint32_t *status)
 {
     uint32_t stat = pufs_dma.regs->status_0;
     bool busy = (stat & DMA_STATUS_0_BUSY_MASK) != 0;
@@ -392,12 +421,17 @@ bool dma_check_busy_status(uint32_t* status)
     return busy;
 }
 
-pufs_status_t pufs_dma_read_write(uint8_t* out, uint32_t outlen,
-    const uint8_t* data, const uint32_t data_length,
-    pufs_dma_dsc_attr_st* attr)
+pufs_status_t pufs_dma_read_write(uint8_t *out, uint32_t outlen,
+                                  const uint8_t *data,
+                                  const uint32_t data_length,
+                                  pufs_dma_dsc_attr_st *attr)
 {
     uint32_t status;
-    pufs_dma_sg_desc_opts_st opts = { .head = false, .tail = false, .done_interrupt = true, .done_pause = true, .offset = 0x0 };
+    pufs_dma_sg_desc_opts_st opts = {.head = false,
+                                     .tail = false,
+                                     .done_interrupt = true,
+                                     .done_pause = true,
+                                     .offset = 0x0};
 
 #ifdef BAREMETAL
     UNUSED(outlen);
@@ -425,13 +459,19 @@ pufs_status_t pufs_dma_read_write(uint8_t* out, uint32_t outlen,
     return SUCCESS;
 }
 
-pufs_status_t pufs_dma_read_write_sg(pufs_dma_sg_desc_st* descs)
+pufs_status_t pufs_dma_read_write_sg(pufs_dma_sg_desc_st *descs)
 {
-    pufs_dma_sg_internal_desc_st* desc;
-    pufs_dma_sg_desc_opts_st opts = { .head = false, .tail = false, .done_interrupt = true, .done_pause = true, .offset = 0x0, .no_crypto = true };
+    pufs_dma_sg_internal_desc_st *desc;
+    pufs_dma_sg_desc_opts_st opts = {.head = false,
+                                     .tail = false,
+                                     .done_interrupt = true,
+                                     .done_pause = true,
+                                     .offset = 0x0,
+                                     .no_crypto = true};
 
     desc = dma_sg_new_data_descriptor();
-    dma_sg_desc_write_addr(desc, descs->write_addr, descs->read_addr, descs->length);
+    dma_sg_desc_write_addr(desc, descs->write_addr, descs->read_addr,
+                           descs->length);
     dma_sg_desc_write_dsc_config(desc, &descs->attr, &opts);
     dma_sg_desc_write_key_config(desc, 0, ALGO_TYPE_NONE, 0, 0);
     dma_sg_desc_write_crypto_config(desc, 0x0, 0x0);
@@ -443,11 +483,12 @@ pufs_status_t pufs_dma_read_write_sg(pufs_dma_sg_desc_st* descs)
 /*****************************************************************************
  * API functions
  ****************************************************************************/
-void _pufs_dma_module_init(uintptr_t dma_offset, pufs_dma_attr_st* dma_attr)
+void _pufs_dma_module_init(uintptr_t dma_offset, pufs_dma_attr_st *dma_attr)
 {
     uintptr_t write_addr = -1, read_addr = -1;
     size_t buff_size = 0;
-    pufs_dma.regs = (struct pufs_dma_regs*)(pufs_context.base_addr + dma_offset);
+    pufs_dma.regs =
+        (struct pufs_dma_regs *)(pufs_context.base_addr + dma_offset);
     version_check(DMA_VERSION, pufs_dma.regs->version);
 
     if (dma_attr != NULL) {
@@ -458,17 +499,19 @@ void _pufs_dma_module_init(uintptr_t dma_offset, pufs_dma_attr_st* dma_attr)
     init_dma_buffer_v2(write_addr, read_addr, buff_size);
 }
 
-void pufs_dma_prepare_sg_descs_offset(pufs_dma_sg_desc_st* descs,
-    uint32_t* descs_len,
-    const uint32_t max_descs_len,
-    const char* msg,
-    const uint32_t msglen,
-    uint32_t block_size,
-    bool set_read,
-    uint32_t start_offset)
+void pufs_dma_prepare_sg_descs_offset(pufs_dma_sg_desc_st *descs,
+                                      uint32_t *descs_len,
+                                      const uint32_t max_descs_len,
+                                      const char *msg, const uint32_t msglen,
+                                      uint32_t block_size, bool set_read,
+                                      uint32_t start_offset)
 {
-    pufs_dma_dsc_attr_st attr = { .fix_read_addr = 0x0, .fix_write_addr = 0x0, .read_protect = 0x0, .write_protect = 0x0 };
-    uintptr_t addr, start_w = pufs_dma.read_addr + start_offset, start_r = pufs_dma.read_addr + 512;
+    pufs_dma_dsc_attr_st attr = {.fix_read_addr = 0x0,
+                                 .fix_write_addr = 0x0,
+                                 .read_protect = 0x0,
+                                 .write_protect = 0x0};
+    uintptr_t addr, start_w = pufs_dma.read_addr + start_offset,
+                    start_r = pufs_dma.read_addr + 512;
     uint32_t len = msglen;
     *descs_len = 0;
     if (block_size == 0)
@@ -478,7 +521,7 @@ void pufs_dma_prepare_sg_descs_offset(pufs_dma_sg_desc_st* descs,
 #else
     addr = pufs_dma.read_addr;
 #endif /* DMADIRECT */
-    memcpy((void*)(addr + start_offset), msg, msglen);
+    memcpy((void *)(addr + start_offset), msg, msglen);
 
     if (len == 0) {
         descs[0].length = 0;
@@ -507,7 +550,7 @@ void pufs_dma_prepare_sg_descs_offset(pufs_dma_sg_desc_st* descs,
     }
 }
 
-void pufs_dma_set_dsc_attr(pufs_dma_dsc_attr_st* attr)
+void pufs_dma_set_dsc_attr(pufs_dma_dsc_attr_st *attr)
 {
     uint32_t value = 0;
     if (attr->fix_read_addr)
@@ -521,30 +564,28 @@ void pufs_dma_set_dsc_attr(pufs_dma_dsc_attr_st* attr)
 }
 
 // helper function for testing.
-void pufs_dma_prepare_sg_descs(pufs_dma_sg_desc_st* descs,
-    uint32_t* descs_len,
-    const uint32_t max_descs_len,
-    const char* msg,
-    const uint32_t msglen,
-    uint32_t block_size,
-    bool set_read)
+void pufs_dma_prepare_sg_descs(pufs_dma_sg_desc_st *descs, uint32_t *descs_len,
+                               const uint32_t max_descs_len, const char *msg,
+                               const uint32_t msglen, uint32_t block_size,
+                               bool set_read)
 {
-    pufs_dma_prepare_sg_descs_offset(descs, descs_len, max_descs_len, msg, msglen, block_size, set_read, 0);
+    pufs_dma_prepare_sg_descs_offset(descs, descs_len, max_descs_len, msg,
+                                     msglen, block_size, set_read, 0);
 }
 
-void pufs_dma_read_output(uint8_t* addr, uint32_t len)
+void pufs_dma_read_output(uint8_t *addr, uint32_t len)
 {
 #ifndef DMADIRECT
-    memcpy(addr, (void*)(pufs_dma.read_virt_addr + 512), len);
+    memcpy(addr, (void *)(pufs_dma.read_virt_addr + 512), len);
 #else
-    memcpy(addr, (void*)(pufs_dma.read_addr + 512), len);
+    memcpy(addr, (void *)(pufs_dma.read_addr + 512), len);
 #endif /* DMADIRECT */
 }
 
 void pufs_dma_module_release(void)
 {
 #ifndef BAREMETAL
-    munmap((void*)pufs_dma.read_virt_addr, pufs_dma.buff_size);
-    munmap((void*)pufs_dma.write_virt_addr, pufs_dma.buff_size);
+    munmap((void *)pufs_dma.read_virt_addr, pufs_dma.buff_size);
+    munmap((void *)pufs_dma.write_virt_addr, pufs_dma.buff_size);
 #endif /* BAREMETAL */
 }

@@ -1,0 +1,41 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+UseTab: false
+ColumnLimit: 80
+# 核心：大括号换行规则
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterClass: false        # class 定义后不换行
+  AfterControlStatement: false  # 控制语句后不换行 (if/for/while)
+  AfterEnum: false        # enum 后不换行
+  AfterFunction: true     # 函数定义后换行
+  AfterNamespace: false    # namespace 后不换行
+  AfterObjCDeclaration: false
+  AfterStruct: false       # struct 定义后换行
+  AfterUnion: false
+  AfterExternBlock: true
+  BeforeCatch: false      # catch 前不换行
+  BeforeElse: false       # else 前不换行
+  IndentBraces: false
+  SplitEmptyFunction: true
+  SplitEmptyRecord: true
+  SplitEmptyNamespace: true
+AlignConsecutiveMacros: true
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+# 参数换行优化配置
+BinPackArguments: true
+BinPackParameters: true
+AllowAllParametersOfDeclarationOnNextLine: true
+AllowShortFunctionsOnASingleLine: Inline
+PenaltyBreakBeforeFirstCallParameter: 100
+# 其他换行控制
+AlwaysBreakAfterDefinitionReturnType: None
+AlwaysBreakAfterReturnType: None
+AlwaysBreakBeforeMultilineStrings: false
+AlwaysBreakTemplateDeclarations: Yes
+PenaltyBreakComment: 300
+PenaltyBreakFirstLessLess: 100
+PenaltyBreakString: 1000
+PenaltyExcessCharacter: 10000
+ForEachMacros: ['RANGES_FOR', 'FOREACH', 'MY_FOREACH', 'DEMO_FOREACH_MACRO_FOR']

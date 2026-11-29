@@ -26,8 +26,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <stdbool.h>
 #include <string.h>
+#include <stdatomic.h>
 #include <sys/mman.h>
+#include <sys/select.h>
 #include <pthread.h>
 
 #include "k_module.h"
@@ -99,21 +102,44 @@ k_dma_chn_attr_u chn_attr[DMA_MAX_CHN_NUMS];
 k_video_frame_info df_info[DMA_MAX_CHN_NUMS];
 k_video_frame_info df_info_dst[DMA_MAX_CHN_NUMS];
 k_u32 gdma_size[4] = {0, 0, 0, 0};
-k_bool g_end = K_FALSE;
+static atomic_bool g_end = ATOMIC_VAR_INIT(false);
 static k_s32 dma_ch[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
 
 static pthread_t tid1;
 
 static void *getchar_entry(void *parameter)
 {
-    while (1)
+    int fd = fileno(stdin);
+
+    if (fd < 0)
+        return NULL;
+
+    while (!atomic_load(&g_end))
     {
-        if((char)(getchar()) == 'q')
+        fd_set read_fds;
+        struct timeval tv;
+        int ret;
+        int ch;
+
+        FD_ZERO(&read_fds);
+        FD_SET(fd, &read_fds);
+
+        tv.tv_sec = 0;
+        tv.tv_usec = 200000;
+
+        ret = select(fd + 1, &read_fds, NULL, NULL, &tv);
+        if (ret <= 0 || !FD_ISSET(fd, &read_fds))
+            continue;
+
+        ch = getchar();
+        if (ch == EOF)
+            continue;
+
+        if (ch == 'q' || ch == 'Q')
         {
-            g_end = K_TRUE;
+            atomic_store(&g_end, true);
             break;
         }
-        usleep(50000);
     }
 
     return NULL;
@@ -492,33 +518,72 @@ static k_s32 sample_dma_put_blk(k_s32 size, k_u64 phys_src_addr)
     return ret;
 }
 
+static k_s32 sample_dma_get_frame_size(k_s32 chn_num, k_dma_chn_attr_u attr[DMA_MAX_CHN_NUMS])
+{
+    if (chn_num == DMA_CHN0)
+        return gdma_size[0];
+    if (chn_num == DMA_CHN1)
+        return gdma_size[1];
+    if (chn_num == DMA_CHN2)
+        return gdma_size[2];
+    if (chn_num == DMA_CHN4)
+        return attr[DMA_CHN4].sdma_attr.line_size;
+    if (chn_num == DMA_CHN5)
+        return (attr[DMA_CHN5].sdma_attr.line_size + attr[DMA_CHN5].sdma_attr.line_space) *
+               attr[DMA_CHN5].sdma_attr.line_num;
+
+    return 0;
+}
+
+static void sample_dma_unmap_frame(k_s32 chn_num, k_dma_chn_attr_u attr[DMA_MAX_CHN_NUMS],
+                                   k_video_frame_info *frame)
+{
+    k_s32 size;
+
+    if (frame == NULL || frame->v_frame.virt_addr[0] == 0)
+        return;
+
+    size = sample_dma_get_frame_size(chn_num, attr);
+    if (size > 0)
+        kd_mpi_sys_munmap((void *)(intptr_t)frame->v_frame.virt_addr[0], size);
+
+    frame->v_frame.virt_addr[0] = 0;
+    frame->v_frame.virt_addr[1] = 0;
+    frame->v_frame.virt_addr[2] = 0;
+}
+
 static k_s32 sample_dma_prepare_data(k_dma_chn_attr_u attr[DMA_MAX_CHN_NUMS], k_u8 planar[DMA_MAX_CHN_NUMS], k_video_frame_info df_info[DMA_MAX_CHN_NUMS])
 {
     k_s32 size;
 
     /* prepare chn0 data */
     size = gdma_size[0];
-    sample_dma_get_blk(size, &df_info[DMA_CHN0], DMA_CHN0);
+    if (sample_dma_get_blk(size, &df_info[DMA_CHN0], DMA_CHN0) != K_SUCCESS)
+        return K_FAILED;
     dma_chn_data_init(DMA_CHN0, &attr[DMA_CHN0], &df_info[DMA_CHN0]);
 
     /* prepare chn1 data */
     size = gdma_size[1];
-    sample_dma_get_blk(size, &df_info[DMA_CHN1], DMA_CHN1);
+    if (sample_dma_get_blk(size, &df_info[DMA_CHN1], DMA_CHN1) != K_SUCCESS)
+        return K_FAILED;
     dma_chn_data_init(DMA_CHN1, &attr[DMA_CHN1], &df_info[DMA_CHN1]);
 
     /* prepare chn2 data */
     size = gdma_size[2];
-    sample_dma_get_blk(size, &df_info[DMA_CHN2], DMA_CHN2);
+    if (sample_dma_get_blk(size, &df_info[DMA_CHN2], DMA_CHN2) != K_SUCCESS)
+        return K_FAILED;
     dma_chn_data_init(DMA_CHN2, &attr[DMA_CHN2], &df_info[DMA_CHN2]);
 
     /* prepare chn4 data*/
     size = attr[4].sdma_attr.line_size;
-    sample_dma_get_blk(size, &df_info[DMA_CHN4], DMA_CHN4);
+    if (sample_dma_get_blk(size, &df_info[DMA_CHN4], DMA_CHN4) != K_SUCCESS)
+        return K_FAILED;
     dma_chn_data_init(DMA_CHN4, &attr[DMA_CHN4], &df_info[DMA_CHN4]);
 
     /* prepare chn5 data*/
     size = (attr[5].sdma_attr.line_size + attr[5].sdma_attr.line_space) * attr[5].sdma_attr.line_num;
-    sample_dma_get_blk(size, &df_info[DMA_CHN5], DMA_CHN5);
+    if (sample_dma_get_blk(size, &df_info[DMA_CHN5], DMA_CHN5) != K_SUCCESS)
+        return K_FAILED;
     dma_chn_data_init(DMA_CHN5, &attr[DMA_CHN5], &df_info[DMA_CHN5]);
 
     return K_SUCCESS;
@@ -526,27 +591,38 @@ static k_s32 sample_dma_prepare_data(k_dma_chn_attr_u attr[DMA_MAX_CHN_NUMS], k_
 
 static k_s32 sample_dma_release_data(k_dma_chn_attr_u attr[DMA_MAX_CHN_NUMS], k_u8 planar[DMA_MAX_CHN_NUMS], k_video_frame_info df_info[DMA_MAX_CHN_NUMS])
 {
+    k_u64 phys_addr;
     k_s32 size;
 
     /* release chn0 data */
     size = gdma_size[0];
-    sample_dma_put_blk(size, df_info[DMA_CHN0].v_frame.phys_addr[0]);
+    phys_addr = df_info[DMA_CHN0].v_frame.phys_addr[0];
+    sample_dma_unmap_frame(DMA_CHN0, attr, &df_info[DMA_CHN0]);
+    sample_dma_put_blk(size, phys_addr);
 
     /* release chn1 data */
     size = gdma_size[1];
-    sample_dma_put_blk(size, df_info[DMA_CHN1].v_frame.phys_addr[0]);
+    phys_addr = df_info[DMA_CHN1].v_frame.phys_addr[0];
+    sample_dma_unmap_frame(DMA_CHN1, attr, &df_info[DMA_CHN1]);
+    sample_dma_put_blk(size, phys_addr);
 
     /* release chn1 data */
     size = gdma_size[2];
-    sample_dma_put_blk(size, df_info[DMA_CHN2].v_frame.phys_addr[0]);
+    phys_addr = df_info[DMA_CHN2].v_frame.phys_addr[0];
+    sample_dma_unmap_frame(DMA_CHN2, attr, &df_info[DMA_CHN2]);
+    sample_dma_put_blk(size, phys_addr);
 
     /* release chn4 data */
     size = attr[4].sdma_attr.line_size;
-    sample_dma_put_blk(size, df_info[DMA_CHN4].v_frame.phys_addr[0]);
+    phys_addr = df_info[DMA_CHN4].v_frame.phys_addr[0];
+    sample_dma_unmap_frame(DMA_CHN4, attr, &df_info[DMA_CHN4]);
+    sample_dma_put_blk(size, phys_addr);
 
     /* release chn5 data */
     size = (attr[5].sdma_attr.line_size + attr[5].sdma_attr.line_space) * attr[5].sdma_attr.line_num;
-    sample_dma_put_blk(size, df_info[DMA_CHN5].v_frame.phys_addr[0]);
+    phys_addr = df_info[DMA_CHN5].v_frame.phys_addr[0];
+    sample_dma_unmap_frame(DMA_CHN5, attr, &df_info[DMA_CHN5]);
+    sample_dma_put_blk(size, phys_addr);
 
     return K_SUCCESS;
 }
@@ -637,6 +713,11 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
         {
             src_addr = (k_u8 *)df_info_src->v_frame.virt_addr[0];
             dst_addr = (k_u8 *)kd_mpi_sys_mmap(df_info_dst->v_frame.phys_addr[0], gdma_size[0]);
+            if (dst_addr == NULL || dst_addr == (k_u8 *)-1)
+            {
+                printf("mmap failed for DMA_CHN0\n");
+                return K_FAILED;
+            }
             width = attr->gdma_attr.width;
             height = attr->gdma_attr.height;
             src_stride = attr->gdma_attr.src_stride[0];
@@ -651,16 +732,24 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
                     {
                         printf("src_addr[%4d]:%2x, dst_adr[%4d]:%2x\r\n",
                                src_index, src_addr[src_index], dst_index, dst_addr[dst_index]);
+                        kd_mpi_sys_munmap(dst_addr, gdma_size[0]);
                         return K_FAILED;
                     }
                 }
             }
+            kd_mpi_sys_munmap(dst_addr, gdma_size[0]);
             printf("**************DMA_CHN%d success**************\n", DMA_CHN0);
         }
         else if (chn_num == DMA_CHN1)
         {
             src_addr = (k_u8 *)df_info_src->v_frame.virt_addr[0];
             dst_addr = (k_u8 *)kd_mpi_sys_mmap(df_info_dst->v_frame.phys_addr[0], gdma_size[1]);
+            /* Fixed: Check mmap return value */
+            if (dst_addr == NULL || dst_addr == (k_u8 *)-1)
+            {
+                printf("mmap failed for DMA_CHN1 Y plane\n");
+                return K_FAILED;
+            }
             width = attr->gdma_attr.width;
             height = attr->gdma_attr.height;
             src_stride = attr->gdma_attr.src_stride[0];
@@ -675,13 +764,21 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
                     {
                         printf("src_addr[%4d]:%2x, dst_adr[%4d]:%2x\r\n",
                                src_index, src_addr[src_index], dst_index, dst_addr[dst_index]);
+                        kd_mpi_sys_munmap(dst_addr, gdma_size[1]);
                         return K_FAILED;
                     }
                 }
             }
+            kd_mpi_sys_munmap(dst_addr, gdma_size[1]);  /* Fixed: Unmap after use */
 
             src_16 = (k_u16 *)df_info_src->v_frame.virt_addr[1];
             dst_16 = (k_u16 *)kd_mpi_sys_mmap(df_info_dst->v_frame.phys_addr[1], gdma_size[1] / 2);
+            /* Fixed: Check mmap return value */
+            if (dst_16 == NULL || dst_16 == (k_u16 *)-1)
+            {
+                printf("mmap failed for DMA_CHN1 UV plane\n");
+                return K_FAILED;
+            }
 
             src_stride = attr->gdma_attr.src_stride[1];
             dst_stride = attr->gdma_attr.dst_stride[1];
@@ -695,16 +792,24 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
                     {
                         printf("src_addr[%4d]:%04x, dst_adr[%4d]:%04x\r\n",
                                src_index, src_16[src_index], dst_index, dst_16[dst_index]);
+                        kd_mpi_sys_munmap(dst_16, gdma_size[1] / 2);
                         return K_FAILED;
                     }
                 }
             }
+            kd_mpi_sys_munmap(dst_16, gdma_size[1] / 2);
             printf("**************DMA_CHN%d success**************\n", DMA_CHN1);
         }
         else if (chn_num == DMA_CHN2)
         {
             src_16 = (k_u16 *)df_info_src->v_frame.virt_addr[0];
             dst_16 = (k_u16 *)kd_mpi_sys_mmap(df_info_dst->v_frame.phys_addr[0], gdma_size[2] / 3 * 2);
+            /* Fixed: Check mmap return value */
+            if (dst_16 == NULL || dst_16 == (k_u16 *)-1)
+            {
+                printf("mmap failed for DMA_CHN2 Y plane\n");
+                return K_FAILED;
+            }
 
             width = attr->gdma_attr.width;
             height = attr->gdma_attr.height;
@@ -720,13 +825,21 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
                     {
                         printf("src_addr[%2d]:%2x, dst_addr[%4d]:%2x\r\n",
                                src_index, src_16[src_index], dst_index, dst_16[dst_index]);
+                        kd_mpi_sys_munmap(dst_16, gdma_size[2] / 3 * 2);
                         return K_FAILED;
                     }
                 }
             }
+            kd_mpi_sys_munmap(dst_16, gdma_size[2] / 3 * 2);  /* Fixed: Unmap after use */
 
             src_16 = (k_u16 *)df_info_src->v_frame.virt_addr[1];
             dst_16 = (k_u16 *)kd_mpi_sys_mmap(df_info_dst->v_frame.phys_addr[1], gdma_size[2] / 3 / 2);
+            /* Fixed: Check mmap return value */
+            if (dst_16 == NULL || dst_16 == (k_u16 *)-1)
+            {
+                printf("mmap failed for DMA_CHN2 U plane\n");
+                return K_FAILED;
+            }
             width = attr->gdma_attr.width / 2;
             height = attr->gdma_attr.height / 2;
             src_stride = attr->gdma_attr.src_stride[1] / 2;
@@ -741,13 +854,21 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
                     {
                         printf("src_addr[%2d]:%2x, dst_addr[%4d]:%2x\r\n",
                                src_index, src_16[src_index], dst_index, dst_16[dst_index]);
+                        kd_mpi_sys_munmap(dst_16, gdma_size[2] / 3 / 2);
                         return K_FAILED;
                     }
                 }
             }
+            kd_mpi_sys_munmap(dst_16, gdma_size[2] / 3 / 2);  /* Fixed: Unmap after use */
 
             src_16 = (k_u16 *)df_info_src->v_frame.virt_addr[2];
             dst_16 = (k_u16 *)kd_mpi_sys_mmap(df_info_dst->v_frame.phys_addr[2], gdma_size[2] / 3 / 2);
+            /* Fixed: Check mmap return value */
+            if (dst_16 == NULL || dst_16 == (k_u16 *)-1)
+            {
+                printf("mmap failed for DMA_CHN2 V plane\n");
+                return K_FAILED;
+            }
             width = attr->gdma_attr.width / 2;
             height = attr->gdma_attr.height / 2;
             src_stride = attr->gdma_attr.src_stride[1] / 2;
@@ -762,10 +883,12 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
                     {
                         printf("src_addr[%2d]:%2x, dst_addr[%4d]:%2x\r\n",
                                src_index, src_16[src_index], dst_index, dst_16[dst_index]);
+                        kd_mpi_sys_munmap(dst_16, gdma_size[2] / 3 / 2);
                         return K_FAILED;
                     }
                 }
             }
+            kd_mpi_sys_munmap(dst_16, gdma_size[2] / 3 / 2);  /* Fixed: Unmap after use */
             printf("**************DMA_CHN%d success**************\n", DMA_CHN2);
         }
     }
@@ -776,15 +899,23 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
             line_size = attr->sdma_attr.line_size;
             src_addr = (k_u8 *)df_info_src->v_frame.virt_addr[0];
             dst_addr = (k_u8 *)kd_mpi_sys_mmap(df_info_dst->v_frame.phys_addr[0], line_size);
+            /* Fixed: Check mmap return value */
+            if (dst_addr == NULL || dst_addr == (k_u8 *)-1)
+            {
+                printf("mmap failed for DMA_CHN4\n");
+                return K_FAILED;
+            }
             for (i = 0; i < line_size; i++)
             {
                 if (src_addr[i] != dst_addr[i])
                 {
                     printf("src_addr[%4d]:%2x, dst_addr[%4d]:%2x\r\n",
                            i, src_addr[i], i, dst_addr[i]);
+                    kd_mpi_sys_munmap(dst_addr, line_size);
                     return K_FAILED;
                 }
             }
+            kd_mpi_sys_munmap(dst_addr, line_size);
             printf("**************DMA_CHN%d success**************\n", DMA_CHN4);
         }
         else if (chn_num == DMA_CHN5)
@@ -793,6 +924,12 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
             line_size = (attr->sdma_attr.line_size + attr->sdma_attr.line_space) * attr->sdma_attr.line_num;
             src_addr = (k_u8 *)df_info_src->v_frame.virt_addr[0];
             dst_addr = (k_u8 *)kd_mpi_sys_mmap(df_info_dst->v_frame.phys_addr[0], line_size);
+            /* Fixed: Check mmap return value */
+            if (dst_addr == NULL || dst_addr == (k_u8 *)-1)
+            {
+                printf("mmap failed for DMA_CHN5\n");
+                return K_FAILED;
+            }
             for (i = 0; i < (DMA_CHN5_LINE_SIZE + DMA_CHN5_LINE_SPACE) * DMA_CHN5_LINE_NUM; i++)
             {
                 if (i % (DMA_CHN5_LINE_SIZE + DMA_CHN5_LINE_SPACE) >= DMA_CHN5_LINE_SIZE)
@@ -804,9 +941,11 @@ static k_s32 check_result(k_s32 chn_num, k_dma_chn_attr_u *attr, k_video_frame_i
                 {
                     printf("src_addr[%4d]:%2x, dst_addr[%4d]:%2x\r\n",
                            i, src_addr[i], i, dst_addr[i]);
+                    kd_mpi_sys_munmap(dst_addr, line_size);
                     return K_FAILED;
                 }
             }
+            kd_mpi_sys_munmap(dst_addr, line_size);  /* Fixed: Unmap after use */
             printf("**************DMA_CHN%d success**************\n", DMA_CHN5);
         }
     }
@@ -819,12 +958,16 @@ int main(void)
     k_s32 ret;
     k_u32 loop = 0;
     k_s32 check_ret = K_SUCCESS;
+    k_bool tid1_created = K_FALSE;
 
     printf("dma sample case, press q to end the operation.\n");
 
+    atomic_store(&g_end, false);
     ret = pthread_create(&tid1, NULL, getchar_entry, NULL);
     if (ret)
         printf("create pthread failed\n");
+    else
+        tid1_created = K_TRUE;
 
     memset(chn_attr, 0, sizeof(k_dma_chn_attr_u)*DMA_MAX_CHN_NUMS);
 
@@ -836,7 +979,12 @@ int main(void)
         return -1;
     }
 
-    sample_dma_prepare_data(chn_attr, planar, df_info);
+    ret = sample_dma_prepare_data(chn_attr, planar, df_info);
+    if (ret != K_SUCCESS)
+    {
+        printf("prepare dma data failed\n");
+        goto exit_label;
+    }
 
     ret = kd_mpi_dma_set_dev_attr(&dev_attr);
     if (ret != K_SUCCESS)
@@ -856,118 +1004,117 @@ int main(void)
         goto exit_label;
     }
 
-    for (int i = 0; i < 4; i++) {
-        dma_ch[i] = kd_mpi_dma_request_chn(GDMA_TYPE);
-        if (dma_ch[i] < 0)
-            goto exit_label;
-    }
-    for (int i = 4; i < 8; i++) {
-        dma_ch[i] = kd_mpi_dma_request_chn(SDMA_TYPE);
-        if (dma_ch[i] < 0)
-            goto exit_label;
-    }
+    dma_ch[DMA_CHN0] = kd_mpi_dma_request_chn(GDMA_TYPE);
+    dma_ch[DMA_CHN1] = kd_mpi_dma_request_chn(GDMA_TYPE);
+    dma_ch[DMA_CHN2] = kd_mpi_dma_request_chn(GDMA_TYPE);
+    dma_ch[DMA_CHN4] = kd_mpi_dma_request_chn(SDMA_TYPE);
+    dma_ch[DMA_CHN5] = kd_mpi_dma_request_chn(SDMA_TYPE);
+
+    if (dma_ch[DMA_CHN0] < 0 || dma_ch[DMA_CHN1] < 0 || dma_ch[DMA_CHN2] < 0 ||
+        dma_ch[DMA_CHN4] < 0 || dma_ch[DMA_CHN5] < 0)
+        goto exit_label;
 
     /* DMA_CHN0 prepare */
-    ret = kd_mpi_dma_set_chn_attr(DMA_CHN0, &chn_attr[DMA_CHN0]);
+    ret = kd_mpi_dma_set_chn_attr(dma_ch[DMA_CHN0], &chn_attr[DMA_CHN0]);
     if (ret != K_SUCCESS)
     {
         printf("set chn attr error\r\n");
         goto exit_label;
     }
-    ret = kd_mpi_dma_start_chn(DMA_CHN0);
+    ret = kd_mpi_dma_start_chn(dma_ch[DMA_CHN0]);
     if (ret != K_SUCCESS)
     {
         printf("start chn error\r\n");
         goto exit_label;
     }
 
-    ret = dma_get_chn_attr(DMA_CHN0);
+    ret = dma_get_chn_attr(dma_ch[DMA_CHN0]);
     if (ret != K_SUCCESS)
         goto exit_label;
 
     /* DMA_CHN1 prepare */
-    ret = kd_mpi_dma_set_chn_attr(DMA_CHN1, &chn_attr[DMA_CHN1]);
+    ret = kd_mpi_dma_set_chn_attr(dma_ch[DMA_CHN1], &chn_attr[DMA_CHN1]);
     if (ret != K_SUCCESS)
     {
         printf("set chn attr error\r\n");
         goto exit_label;
     }
-    ret = kd_mpi_dma_start_chn(DMA_CHN1);
+    ret = kd_mpi_dma_start_chn(dma_ch[DMA_CHN1]);
     if (ret != K_SUCCESS)
     {
         printf("start chn error\r\n");
         goto exit_label;
     }
 
-    ret = dma_get_chn_attr(DMA_CHN1);
+    ret = dma_get_chn_attr(dma_ch[DMA_CHN1]);
     if (ret != K_SUCCESS)
         goto exit_label;
 
     /* DMA_CHN1 prepare */
-    ret = kd_mpi_dma_set_chn_attr(DMA_CHN2, &chn_attr[DMA_CHN2]);
+    ret = kd_mpi_dma_set_chn_attr(dma_ch[DMA_CHN2], &chn_attr[DMA_CHN2]);
     if (ret != K_SUCCESS)
     {
         printf("set chn attr error\r\n");
         goto exit_label;
     }
-    ret = kd_mpi_dma_start_chn(DMA_CHN2);
+    ret = kd_mpi_dma_start_chn(dma_ch[DMA_CHN2]);
     if (ret != K_SUCCESS)
     {
         printf("start chn error\r\n");
         goto exit_label;
     }
 
-    ret = dma_get_chn_attr(DMA_CHN2);
+    ret = dma_get_chn_attr(dma_ch[DMA_CHN2]);
     if (ret != K_SUCCESS)
         goto exit_label;
 
     /* DMA_CHN4 prepare*/
-    ret = kd_mpi_dma_set_chn_attr(DMA_CHN4, &chn_attr[DMA_CHN4]);
+    ret = kd_mpi_dma_set_chn_attr(dma_ch[DMA_CHN4], &chn_attr[DMA_CHN4]);
     if (ret != K_SUCCESS)
     {
         printf("set chn attr error\r\n");
         goto exit_label;
     }
-    ret = kd_mpi_dma_start_chn(DMA_CHN4);
+    ret = kd_mpi_dma_start_chn(dma_ch[DMA_CHN4]);
     if (ret != K_SUCCESS)
     {
         printf("start chn error\r\n");
         goto exit_label;
     }
 
-    ret = dma_get_chn_attr(DMA_CHN4);
+    ret = dma_get_chn_attr(dma_ch[DMA_CHN4]);
     if (ret != K_SUCCESS)
         goto exit_label;
 
     /* DMA_CHN5 prepare*/
-    ret = kd_mpi_dma_set_chn_attr(DMA_CHN5, &chn_attr[DMA_CHN5]);
+    ret = kd_mpi_dma_set_chn_attr(dma_ch[DMA_CHN5], &chn_attr[DMA_CHN5]);
     if (ret != K_SUCCESS)
     {
         printf("set chn attr error\r\n");
         goto exit_label;
     }
-    ret = kd_mpi_dma_start_chn(DMA_CHN5);
+    ret = kd_mpi_dma_start_chn(dma_ch[DMA_CHN5]);
     if (ret != K_SUCCESS)
     {
         printf("start chn error\r\n");
         goto exit_label;
     }
 
-    ret = dma_get_chn_attr(DMA_CHN5);
+    ret = dma_get_chn_attr(dma_ch[DMA_CHN5]);
     if (ret != K_SUCCESS)
         goto exit_label;
 
     while (1)
     {
         /* DMA_CHN0 send */
-        ret = kd_mpi_dma_send_frame(DMA_CHN0, &df_info[DMA_CHN0], BLOCK_TIME);
+        ret = kd_mpi_dma_send_frame(dma_ch[DMA_CHN0], &df_info[DMA_CHN0], BLOCK_TIME);
         if (ret != K_SUCCESS)
         {
             printf("send frame error\r\n");
             goto exit_label;
         }
 
-        ret = kd_mpi_dma_get_frame(DMA_CHN0, &df_info_dst[DMA_CHN0], -1);
+        ret = kd_mpi_dma_get_frame(dma_ch[DMA_CHN0], &df_info_dst[DMA_CHN0], -1);
         if (ret != K_SUCCESS)
         {
             printf("get frame error\r\n");
@@ -975,17 +1122,17 @@ int main(void)
         }
 
         check_ret += check_result(DMA_CHN0, &chn_attr[DMA_CHN0], &df_info[DMA_CHN0], &df_info_dst[DMA_CHN0]);
-        kd_mpi_dma_release_frame(DMA_CHN0,  &df_info_dst[DMA_CHN0]);
+        kd_mpi_dma_release_frame(dma_ch[DMA_CHN0], &df_info_dst[DMA_CHN0]);
 
         /* DMA_CHN1 send */
-        ret = kd_mpi_dma_send_frame(DMA_CHN1, &df_info[DMA_CHN1], BLOCK_TIME);
+        ret = kd_mpi_dma_send_frame(dma_ch[DMA_CHN1], &df_info[DMA_CHN1], BLOCK_TIME);
         if (ret != K_SUCCESS)
         {
             printf("send frame error\r\n");
             goto exit_label;
         }
 
-        ret = kd_mpi_dma_get_frame(DMA_CHN1, &df_info_dst[DMA_CHN1], -1);
+        ret = kd_mpi_dma_get_frame(dma_ch[DMA_CHN1], &df_info_dst[DMA_CHN1], -1);
         if (ret != K_SUCCESS)
         {
             printf("get frame error\r\n");
@@ -993,17 +1140,17 @@ int main(void)
         }
 
         check_ret += check_result(DMA_CHN1, &chn_attr[DMA_CHN1], &df_info[DMA_CHN1], &df_info_dst[DMA_CHN1]);
-        kd_mpi_dma_release_frame(DMA_CHN1,  &df_info_dst[DMA_CHN1]);
+        kd_mpi_dma_release_frame(dma_ch[DMA_CHN1], &df_info_dst[DMA_CHN1]);
 
         /* DMA_CHN2 send */
-        ret = kd_mpi_dma_send_frame(DMA_CHN2, &df_info[DMA_CHN2], BLOCK_TIME);
+        ret = kd_mpi_dma_send_frame(dma_ch[DMA_CHN2], &df_info[DMA_CHN2], BLOCK_TIME);
         if (ret != K_SUCCESS)
         {
             printf("send frame error\r\n");
             goto exit_label;
         }
 
-        ret = kd_mpi_dma_get_frame(DMA_CHN2, &df_info_dst[DMA_CHN2], -1);
+        ret = kd_mpi_dma_get_frame(dma_ch[DMA_CHN2], &df_info_dst[DMA_CHN2], -1);
         if (ret != K_SUCCESS)
         {
             printf("get frame error\r\n");
@@ -1011,17 +1158,17 @@ int main(void)
         }
 
         check_ret += check_result(DMA_CHN2, &chn_attr[DMA_CHN2], &df_info[DMA_CHN2], &df_info_dst[DMA_CHN2]);
-        kd_mpi_dma_release_frame(DMA_CHN2,  &df_info_dst[DMA_CHN2]);
+        kd_mpi_dma_release_frame(dma_ch[DMA_CHN2], &df_info_dst[DMA_CHN2]);
 
         /* DMA_CHN4 send */
-        ret = kd_mpi_dma_send_frame(DMA_CHN4, &df_info[DMA_CHN4], BLOCK_TIME);
+        ret = kd_mpi_dma_send_frame(dma_ch[DMA_CHN4], &df_info[DMA_CHN4], BLOCK_TIME);
         if (ret != K_SUCCESS)
         {
             printf("send frame error\r\n");
             goto exit_label;
         }
 
-        ret = kd_mpi_dma_get_frame(DMA_CHN4, &df_info_dst[DMA_CHN4], -1);
+        ret = kd_mpi_dma_get_frame(dma_ch[DMA_CHN4], &df_info_dst[DMA_CHN4], -1);
         if (ret != K_SUCCESS)
         {
             printf("get frame error\r\n");
@@ -1029,17 +1176,17 @@ int main(void)
         }
 
         check_ret += check_result(DMA_CHN4, &chn_attr[DMA_CHN4], &df_info[DMA_CHN4], &df_info_dst[DMA_CHN4]);
-        kd_mpi_dma_release_frame(DMA_CHN4,  &df_info_dst[DMA_CHN4]);
+        kd_mpi_dma_release_frame(dma_ch[DMA_CHN4], &df_info_dst[DMA_CHN4]);
 
         /* DMA_CHN5 send */
-        ret = kd_mpi_dma_send_frame(DMA_CHN5, &df_info[DMA_CHN5], BLOCK_TIME);
+        ret = kd_mpi_dma_send_frame(dma_ch[DMA_CHN5], &df_info[DMA_CHN5], BLOCK_TIME);
         if (ret != K_SUCCESS)
         {
             printf("send frame error\r\n");
             goto exit_label;
         }
 
-        ret = kd_mpi_dma_get_frame(DMA_CHN5, &df_info_dst[DMA_CHN5], -1);
+        ret = kd_mpi_dma_get_frame(dma_ch[DMA_CHN5], &df_info_dst[DMA_CHN5], -1);
         if (ret != K_SUCCESS)
         {
             printf("get frame error\r\n");
@@ -1047,7 +1194,7 @@ int main(void)
         }
 
         check_ret += check_result(DMA_CHN5, &chn_attr[DMA_CHN5], &df_info[DMA_CHN5], &df_info_dst[DMA_CHN5]);
-        kd_mpi_dma_release_frame(DMA_CHN5,  &df_info_dst[DMA_CHN5]);
+        kd_mpi_dma_release_frame(dma_ch[DMA_CHN5], &df_info_dst[DMA_CHN5]);
 
         loop++;
         printf("loop:%05d\n", loop);
@@ -1056,45 +1203,43 @@ int main(void)
             printf("error times:%d\n", -check_ret);
         }
 
-        if (g_end == K_TRUE)
+        if (atomic_load(&g_end))
         {
             break;
         }
 
         sleep(1);
     }
-    pthread_detach(tid1);
-
     /* stop */
-    ret = kd_mpi_dma_stop_chn(DMA_CHN0);
+    ret = kd_mpi_dma_stop_chn(dma_ch[DMA_CHN0]);
     if (ret != K_SUCCESS)
     {
         printf("stop chn error\r\n");
         goto exit_label;
     }
 
-    ret = kd_mpi_dma_stop_chn(DMA_CHN1);
+    ret = kd_mpi_dma_stop_chn(dma_ch[DMA_CHN1]);
     if (ret != K_SUCCESS)
     {
         printf("stop chn error\r\n");
         goto exit_label;
     }
 
-    ret = kd_mpi_dma_stop_chn(DMA_CHN2);
+    ret = kd_mpi_dma_stop_chn(dma_ch[DMA_CHN2]);
     if (ret != K_SUCCESS)
     {
         printf("stop chn error\r\n");
         goto exit_label;
     }
 
-    ret = kd_mpi_dma_stop_chn(DMA_CHN4);
+    ret = kd_mpi_dma_stop_chn(dma_ch[DMA_CHN4]);
     if (ret != K_SUCCESS)
     {
         printf("stop chn error\r\n");
         goto exit_label;
     }
 
-    ret = kd_mpi_dma_stop_chn(DMA_CHN5);
+    ret = kd_mpi_dma_stop_chn(dma_ch[DMA_CHN5]);
     if (ret != K_SUCCESS)
     {
         printf("stop chn error\r\n");
@@ -1109,6 +1254,7 @@ int main(void)
     }
 
 exit_label:
+    atomic_store(&g_end, true);
     sample_dma_release_data(chn_attr, planar, df_info);
 
     dma_vb_exit();
@@ -1116,5 +1262,13 @@ exit_label:
         if (dma_ch[i] >= 0)
             kd_mpi_dma_release_chn(dma_ch[i]);
     }
+    
+    /* Fixed: Close DMA device FD to prevent resource leak */
+    kd_mpi_dma_close_all_fds();
+    
+    /* Fixed: Wait for getchar thread to exit */
+    if (tid1_created)
+        pthread_join(tid1, NULL);
+    
     return 0;
 }

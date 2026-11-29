@@ -23,95 +23,95 @@
 #define __PUFS_SP38A_INTERNAL_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
+#include "pufs_crypto_internal.h"
 #include "pufs_sp38a.h"
 #include "pufs_sp38a_regs.h"
-#include "pufs_crypto_internal.h"
 
-/*****************************************************************************
- * Macros
- ****************************************************************************/
+    /*****************************************************************************
+     * Macros
+     ****************************************************************************/
 
 #define SP38A_VERSION 0x33384100
 
-/*****************************************************************************
- * Variables
- ****************************************************************************/
+    /*****************************************************************************
+     * Variables
+     ****************************************************************************/
 
-extern struct pufs_sp38a_regs *sp38a_regs;
+    extern struct pufs_sp38a_regs *sp38a_regs;
 
-/*****************************************************************************
- * Enumerations
- ****************************************************************************/
-/**
- * enum type for modes of operation of block cipher context protection
- */
-typedef enum {
-    SP38A_AVAILABLE,
-    SP38A_ECB_CLR,
-    SP38A_CFB_CLR,
-    SP38A_OFB,
-    SP38A_CBC_CLR,
-    SP38A_CBC_CS1,
-    SP38A_CBC_CS2,
-    SP38A_CBC_CS3,
-    SP38A_CTR_32,
-    SP38A_CTR_64,
-    SP38A_CTR_128,
-} sp38a_op;
+    /*****************************************************************************
+     * Enumerations
+     ****************************************************************************/
+    /**
+     * enum type for modes of operation of block cipher context protection
+     */
+    typedef enum {
+        SP38A_AVAILABLE,
+        SP38A_ECB_CLR,
+        SP38A_CFB_CLR,
+        SP38A_OFB,
+        SP38A_CBC_CLR,
+        SP38A_CBC_CS1,
+        SP38A_CBC_CS2,
+        SP38A_CBC_CS3,
+        SP38A_CTR_32,
+        SP38A_CTR_64,
+        SP38A_CTR_128,
+    } sp38a_op;
 
-/*****************************************************************************
- * Structures
- ****************************************************************************/
-/**
- * structure for context of block cipher modes (128-bit block size)
- *
- * This structure keeps necessary information to trigger SP38A HW, including
- *  1. operation (ECB, CBC, CTR, ...): op
- *  2. encryption or decryption: encrypt
- *  3. block cipher algotithm: cipher
- *  4. key information for AES: key, keybits, keyslot, keytype, swkey
- *  5. initial vector for modes of operation: iv
- *  6. whether the first block is sent to HW: start
- *  7. minimum byte length of the last input data: minlen
- *  8. buffer for incomplete-block input: buff, buflen
- */
-struct pufs_sp38a_context
-{
-    uint8_t buff[2 * BC_BLOCK_SIZE];
-    uint8_t key[SW_KEY_MAXLEN];
-    uint8_t iv[BC_BLOCK_SIZE];
-    uint32_t buflen;
-    uint32_t keybits;
-    uint32_t minlen;
-    uint32_t keyslot;
-    pufs_key_type_t keytype;
-    sp38a_op op;
-    pufs_cipher_t cipher;
-    bool encrypt;
-    bool start;
-    pufs_crypto_io_ctx_st *crypto_io_ctx;
-};
+    /*****************************************************************************
+     * Structures
+     ****************************************************************************/
+    /**
+     * structure for context of block cipher modes (128-bit block size)
+     *
+     * This structure keeps necessary information to trigger SP38A HW, including
+     *  1. operation (ECB, CBC, CTR, ...): op
+     *  2. encryption or decryption: encrypt
+     *  3. block cipher algotithm: cipher
+     *  4. key information for AES: key, keybits, keyslot, keytype, swkey
+     *  5. initial vector for modes of operation: iv
+     *  6. whether the first block is sent to HW: start
+     *  7. minimum byte length of the last input data: minlen
+     *  8. buffer for incomplete-block input: buff, buflen
+     */
+    struct pufs_sp38a_context {
+        uint8_t buff[2 * BC_BLOCK_SIZE];
+        uint8_t key[SW_KEY_MAXLEN];
+        uint8_t iv[BC_BLOCK_SIZE];
+        uint32_t buflen;
+        uint32_t keybits;
+        uint32_t minlen;
+        uint32_t keyslot;
+        pufs_key_type_t keytype;
+        sp38a_op op;
+        pufs_cipher_t cipher;
+        bool encrypt;
+        bool start;
+        pufs_crypto_io_ctx_st *crypto_io_ctx;
+    };
 
-/*****************************************************************************
- * Internal functions
- ****************************************************************************/
-/**
- * @brief SP38A GDLE preparation
- *
- * @param[in] sp38a_ctx  SP38A context.
- * @return               SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_gdle_sp38a_prepare(pufs_sp38a_ctx* sp38a_ctx);
-/**
- * @brief SP38A GDLE post-processing
- *
- * @param[in] sp38a_ctx  SP38A context.
- * @return               SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_gdle_sp38a_postproc(pufs_sp38a_ctx* sp38a_ctx);
+    /*****************************************************************************
+     * Internal functions
+     ****************************************************************************/
+    /**
+     * @brief SP38A GDLE preparation
+     *
+     * @param[in] sp38a_ctx  SP38A context.
+     * @return               SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_gdle_sp38a_prepare(pufs_sp38a_ctx *sp38a_ctx);
+    /**
+     * @brief SP38A GDLE post-processing
+     *
+     * @param[in] sp38a_ctx  SP38A context.
+     * @return               SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_gdle_sp38a_postproc(pufs_sp38a_ctx *sp38a_ctx);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

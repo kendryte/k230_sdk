@@ -401,8 +401,16 @@ int main(int argc, char *argv[])
 
     pthread_t vo_thread_handle;
     pthread_t exit_thread_handle;
-    pthread_create(&exit_thread_handle, NULL, exit_app, NULL);
-    size_t size = CHANNEL * ISP_CHN1_HEIGHT * ISP_CHN1_WIDTH;;
+    
+    /* Fixed: Check pthread_create return value */
+    ret = pthread_create(&exit_thread_handle, NULL, exit_app, NULL);
+    if (ret != 0)
+    {
+        std::cerr << "Failed to create exit_app thread: " << ret << std::endl;
+        return -1;
+    }
+    
+    size_t size = CHANNEL * ISP_CHN1_HEIGHT * ISP_CHN1_WIDTH;
 
     MobileRetinaface model(argv[1], CHANNEL, ISP_CHN1_HEIGHT, ISP_CHN1_WIDTH);
     DetectResult box_result;
@@ -413,7 +421,14 @@ int main(int argc, char *argv[])
         goto vb_init_error;
     }
 
-    pthread_create(&vo_thread_handle, NULL, sample_vo_thread, NULL);
+    /* Fixed: Check pthread_create return value */
+    ret = pthread_create(&vo_thread_handle, NULL, sample_vo_thread, NULL);
+    if (ret != 0)
+    {
+        std::cerr << "Failed to create vo_thread: " << ret << std::endl;
+        goto vb_exit_error;
+    }
+    
     ret = sample_vivcap_init();
     pthread_join(vo_thread_handle, NULL);
     if(ret) {
@@ -431,10 +446,26 @@ int main(int argc, char *argv[])
         }
 
         auto vbvaddr = kd_mpi_sys_mmap(dump_info.v_frame.phys_addr[0], size);
+        /* Fixed: Check mmap return value */
+        if (vbvaddr == nullptr || vbvaddr == MAP_FAILED)
+        {
+            printf("mmap failed, skipping frame\n");
+            kd_mpi_vicap_dump_release(vicap_dev, VICAP_CHN_ID_1, &dump_info);
+            continue;
+        }
+        
         // memcpy(vaddr, (void *)vbvaddr, ISP_CHN1_HEIGHT * ISP_CHN1_WIDTH * 3);
         boxes.clear();
 
-        model.run(reinterpret_cast<uintptr_t>(vbvaddr), reinterpret_cast<uintptr_t>(dump_info.v_frame.phys_addr[0]));
+        try {
+            model.run(reinterpret_cast<uintptr_t>(vbvaddr), reinterpret_cast<uintptr_t>(dump_info.v_frame.phys_addr[0]));
+        } catch (...) {
+            printf("model.run exception, skipping frame\n");
+            kd_mpi_sys_munmap(vbvaddr, size);
+            kd_mpi_vicap_dump_release(vicap_dev, VICAP_CHN_ID_1, &dump_info);
+            continue;
+        }
+        
         kd_mpi_sys_munmap(vbvaddr, size);
         // get face boxes
         box_result = model.get_result();
@@ -504,6 +535,7 @@ vicap_init_error:
     sample_vicap_unbind_vo(vicap_mpp_chn, vo_mpp_chn);
     usleep(1000 * display_ms);
 
+vb_exit_error:
     ret = kd_mpi_vb_exit();
     if (ret) {
         printf("fastboot_app, kd_mpi_vb_exit failed.\n");

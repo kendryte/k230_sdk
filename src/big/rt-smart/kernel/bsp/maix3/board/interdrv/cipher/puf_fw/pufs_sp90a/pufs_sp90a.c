@@ -19,14 +19,14 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
-#include <stdio.h>
-#include <string.h>
 #include "pufs_internal.h"
+#include "pufs_rt_internal.h"
 #include "pufs_sp38a_internal.h"
 #include "pufs_sp90a_internal.h"
-#include "pufs_rt_internal.h"
+#include <stdio.h>
+#include <string.h>
 
-struct pufs_drbg_regs* drbg_regs = NULL;
+struct pufs_drbg_regs *drbg_regs = NULL;
 
 /*****************************************************************************
  * Static variables
@@ -44,7 +44,9 @@ static uint8_t dfbuf[PRE_SEED_LEN];
 /**
  * @brief Block_Cipher_df pre-defined key
  */
-static const void* bcdfkey = "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f";
+static const void *bcdfkey =
+    "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c\x0d\x0e\x0f\x10\x11"
+    "\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f";
 
 /*****************************************************************************
  * Static functions
@@ -58,7 +60,7 @@ static const void* bcdfkey = "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x
  * @return           SUCCESS on success, otherwise an error code.
  */
 
-static bool drbg_check_busy_status(uint32_t* status)
+static bool drbg_check_busy_status(uint32_t *status)
 {
     uint32_t stat = drbg_regs->status_0;
     bool busy = (stat & SP90A_STATUS_0_BUSY_MASK) != 0;
@@ -69,9 +71,8 @@ static bool drbg_check_busy_status(uint32_t* status)
     return busy;
 }
 
-static pufs_status_t pufs_drbg_update(uint32_t cfg,
-    const uint8_t* in,
-    uint32_t inlen)
+static pufs_status_t pufs_drbg_update(uint32_t cfg, const uint8_t *in,
+                                      uint32_t inlen)
 {
     if ((in == NULL) && (inlen != 0))
         return E_INVALID;
@@ -84,7 +85,7 @@ static pufs_status_t pufs_drbg_update(uint32_t cfg,
         inlen = PRE_SEED_LEN;
     memcpy(pufs_buffer, in, inlen);
 
-    uint32_t* puf32 = (uint32_t*)pufs_buffer;
+    uint32_t *puf32 = (uint32_t *)pufs_buffer;
     for (int i = 0; i < (PRE_SEED_LEN / 4); ++i)
         drbg_regs->pre_seed[i] = be2le(*(puf32 + i));
 
@@ -112,9 +113,9 @@ static pufs_status_t pufs_drbg_update(uint32_t cfg,
  * @param[in]  in2len   Second input length in bytes.
  * @return              SUCCESS on success, otherwise an error code.
  */
-pufs_status_t bc_df(uint32_t* dflen, uint32_t algo, bool entropy,
-    const uint8_t* in1, uint32_t in1len, const uint8_t* in2,
-    uint32_t in2len)
+pufs_status_t bc_df(uint32_t *dflen, uint32_t algo, bool entropy,
+                    const uint8_t *in1, uint32_t in1len, const uint8_t *in2,
+                    uint32_t in2len)
 {
     const uint32_t blocklen = 16;
     union {
@@ -151,30 +152,26 @@ pufs_status_t bc_df(uint32_t* dflen, uint32_t algo, bool entropy,
     uint32_t toutlen;
 
     // generate 1st round K, X via BCC
-    pufs_sp38a_ctx sp38a_ctx = { .op = SP38A_AVAILABLE };
+    pufs_sp38a_ctx sp38a_ctx = {.op = SP38A_AVAILABLE};
     for (uint32_t cnt = 0, curlen = 0; curlen < *dflen; cnt++) {
-        uint8_t* out = (dfbuf + cnt * blocklen);
+        uint8_t *out = (dfbuf + cnt * blocklen);
         tmp.u32[0] = be2le(cnt);
         if ((check = pufs_enc_cbc_init(&sp38a_ctx, AES, SWKEY, bcdfkey, keybits,
-                 tmp.uc + PRE_SEED_LEN - blocklen,
-                 0))
-            != SUCCESS)
+                                       tmp.uc + PRE_SEED_LEN - blocklen, 0)) !=
+            SUCCESS)
+            return check;
+        if ((check = pufs_enc_cbc_update(&sp38a_ctx, out, &toutlen, tmp.uc,
+                                         blocklen)) != SUCCESS)
             return check;
         if ((check = pufs_enc_cbc_update(&sp38a_ctx, out, &toutlen,
-                 tmp.uc, blocklen))
-            != SUCCESS)
-            return check;
-        if ((check = pufs_enc_cbc_update(&sp38a_ctx, out, &toutlen,
-                 tmp.uc + blocklen, 8))
-            != SUCCESS)
+                                         tmp.uc + blocklen, 8)) != SUCCESS)
             return check;
         for (uint32_t alen = 0; alen < entlen;) {
             uint32_t inlen = entlen - alen;
             if (inlen > blocklen)
                 inlen = blocklen;
             if ((check = pufs_enc_cbc_update(&sp38a_ctx, out, &toutlen,
-                     intent + alen, inlen))
-                != SUCCESS)
+                                             intent + alen, inlen)) != SUCCESS)
                 return check;
             alen += inlen;
         }
@@ -183,8 +180,7 @@ pufs_status_t bc_df(uint32_t* dflen, uint32_t algo, bool entropy,
             if (inlen > blocklen)
                 inlen = blocklen;
             if ((check = pufs_enc_cbc_update(&sp38a_ctx, out, &toutlen,
-                     in1 + alen, inlen))
-                != SUCCESS)
+                                             in1 + alen, inlen)) != SUCCESS)
                 return check;
             alen += inlen;
         }
@@ -193,15 +189,13 @@ pufs_status_t bc_df(uint32_t* dflen, uint32_t algo, bool entropy,
             if (inlen > blocklen)
                 inlen = blocklen;
             if ((check = pufs_enc_cbc_update(&sp38a_ctx, out, &toutlen,
-                     in2 + alen, inlen))
-                != SUCCESS)
+                                             in2 + alen, inlen)) != SUCCESS)
                 return check;
             alen += inlen;
         }
         if ((check = pufs_enc_cbc_update(&sp38a_ctx, out, &toutlen,
-                 tmp.uc + blocklen + 8,
-                 padlen))
-            != SUCCESS)
+                                         tmp.uc + blocklen + 8, padlen)) !=
+            SUCCESS)
             return check;
         if ((check = pufs_enc_cbc_final(&sp38a_ctx, out, &toutlen)) != SUCCESS)
             return check;
@@ -213,19 +207,17 @@ pufs_status_t bc_df(uint32_t* dflen, uint32_t algo, bool entropy,
     // Put 1st round K, X into tmp
     memcpy(tmp.uc, dfbuf, *dflen);
 
-    const uint8_t* key = tmp.uc;
-    uint8_t* out = dfbuf;
-    if ((pufs_enc_ecb(out, &toutlen, tmp.uc + (keybits / 8),
-             blocklen, AES, SWKEY, key, keybits)
-            != SUCCESS)
-        || (toutlen != blocklen))
+    const uint8_t *key = tmp.uc;
+    uint8_t *out = dfbuf;
+    if ((pufs_enc_ecb(out, &toutlen, tmp.uc + (keybits / 8), blocklen, AES,
+                      SWKEY, key, keybits) != SUCCESS) ||
+        (toutlen != blocklen))
         return E_ERROR;
     for (uint32_t i = blocklen; i < *dflen; i += blocklen) {
         out = dfbuf + i;
-        if ((pufs_enc_ecb(out, &toutlen, (out - blocklen),
-                 blocklen, AES, SWKEY, key, keybits)
-                != 0)
-            || (toutlen != blocklen))
+        if ((pufs_enc_ecb(out, &toutlen, (out - blocklen), blocklen, AES, SWKEY,
+                          key, keybits) != 0) ||
+            (toutlen != blocklen))
             return E_ERROR;
     }
 
@@ -254,12 +246,12 @@ void pufs_drbg_enable_testmode(void)
 /**
  * pufs_drbg_testmode_entropy()
  */
-void pufs_drbg_testmode_entropy(const uint8_t* entropy, uint32_t entlen)
+void pufs_drbg_testmode_entropy(const uint8_t *entropy, uint32_t entlen)
 {
     intentlen = entlen;
     if (intentlen > INT_ENTROPY_MAXLEN) {
-        LOG_WARN("entropy length %" PRIu32 " exceeds maximum %d\n",
-            intentlen, INT_ENTROPY_MAXLEN);
+        LOG_WARN("entropy length %" PRIu32 " exceeds maximum %d\n", intentlen,
+                 INT_ENTROPY_MAXLEN);
         intentlen = INT_ENTROPY_MAXLEN;
     }
     memcpy(intent, entropy, intentlen);
@@ -270,20 +262,17 @@ void pufs_drbg_testmode_entropy(const uint8_t* entropy, uint32_t entlen)
  ****************************************************************************/
 void pufs_drbg_module_init(uint32_t drbg_offset)
 {
-    drbg_regs = (struct pufs_drbg_regs*)(pufs_context.base_addr + drbg_offset);
+    drbg_regs = (struct pufs_drbg_regs *)(pufs_context.base_addr + drbg_offset);
     version_check(DRBG_VERSION, drbg_regs->version);
 }
 
 /**
  * pufs_drbg_instantiate()
  */
-pufs_status_t pufs_drbg_instantiate(pufs_drbg_t mode,
-    uint32_t security,
-    bool df,
-    const uint8_t* nonce,
-    uint32_t noncelen,
-    const uint8_t* pstr,
-    uint32_t pstrlen)
+pufs_status_t pufs_drbg_instantiate(pufs_drbg_t mode, uint32_t security,
+                                    bool df, const uint8_t *nonce,
+                                    uint32_t noncelen, const uint8_t *pstr,
+                                    uint32_t pstrlen)
 {
     uint32_t val32;
     int algo = -1;
@@ -296,9 +285,11 @@ pufs_status_t pufs_drbg_instantiate(pufs_drbg_t mode,
             return E_UNSUPPORT;
         if (((val32 & SP90A_FEATURE_AES_128_MASK) != 0) && (security <= 128))
             algo = 0;
-        else if (((val32 & SP90A_FEATURE_AES_192_MASK) != 0) && (security <= 192))
+        else if (((val32 & SP90A_FEATURE_AES_192_MASK) != 0) &&
+                 (security <= 192))
             algo = 1;
-        else if (((val32 & SP90A_FEATURE_AES_256_MASK) != 0) && (security <= 256))
+        else if (((val32 & SP90A_FEATURE_AES_256_MASK) != 0) &&
+                 (security <= 256))
             algo = 2;
         else
             return E_UNSUPPORT;
@@ -330,12 +321,11 @@ pufs_status_t pufs_drbg_instantiate(pufs_drbg_t mode,
             pufs_rand(intent, INT_ENTROPY_MAXLEN / 4);
             intentlen = INT_ENTROPY_MAXLEN;
         }
-        if ((check = bc_df(&dflen, algo, true, nonce,
-                 noncelen, pstr, pstrlen))
-            != SUCCESS)
+        if ((check = bc_df(&dflen, algo, true, nonce, noncelen, pstr,
+                           pstrlen)) != SUCCESS)
             return check;
         return pufs_drbg_update((((uint32_t)algo) << 0 | 0 << 8 | 1 << 24),
-            dfbuf, dflen);
+                                dfbuf, dflen);
     } else {
         if (pstrlen > PRE_SEED_LEN)
             pstrlen = PRE_SEED_LEN;
@@ -347,13 +337,13 @@ pufs_status_t pufs_drbg_instantiate(pufs_drbg_t mode,
             memcpy(intent, pstr, pstrlen);
         }
         return pufs_drbg_update((((uint32_t)algo) << 0 | 0 << 8 | 0 << 24),
-            intent, PRE_SEED_LEN);
+                                intent, PRE_SEED_LEN);
     }
 }
 /**
  * pufs_drbg_reseed()
  */
-pufs_status_t pufs_drbg_reseed(bool df, const uint8_t* adin, uint32_t adinlen)
+pufs_status_t pufs_drbg_reseed(bool df, const uint8_t *adin, uint32_t adinlen)
 {
     uint32_t val32, algo;
 
@@ -372,12 +362,11 @@ pufs_status_t pufs_drbg_reseed(bool df, const uint8_t* adin, uint32_t adinlen)
             pufs_rand(intent, INT_ENTROPY_MAXLEN / 4);
             intentlen = INT_ENTROPY_MAXLEN;
         }
-        if ((check = bc_df(&dflen, algo, true,
-                 adin, adinlen, NULL, 0))
-            != SUCCESS)
+        if ((check = bc_df(&dflen, algo, true, adin, adinlen, NULL, 0)) !=
+            SUCCESS)
             return check;
         return pufs_drbg_update((((uint32_t)algo) << 0 | 1 << 8 | 1 << 24),
-            dfbuf, dflen);
+                                dfbuf, dflen);
     } else {
         if (adinlen > PRE_SEED_LEN)
             adinlen = PRE_SEED_LEN;
@@ -388,19 +377,16 @@ pufs_status_t pufs_drbg_reseed(bool df, const uint8_t* adin, uint32_t adinlen)
             memset(intent, 0, PRE_SEED_LEN);
             memcpy(intent, adin, adinlen);
         }
-        return pufs_drbg_update((algo << 0 | 1 << 8 | 0 << 24), intent, PRE_SEED_LEN);
+        return pufs_drbg_update((algo << 0 | 1 << 8 | 0 << 24), intent,
+                                PRE_SEED_LEN);
     }
 }
 /**
  * _pufs_drbg_generate()
  */
-pufs_status_t _pufs_drbg_generate(uint8_t* out,
-    uint32_t outbits,
-    bool pr,
-    bool df,
-    const uint8_t* adin,
-    uint32_t adinlen,
-    uint32_t testmode)
+pufs_status_t _pufs_drbg_generate(uint8_t *out, uint32_t outbits, bool pr,
+                                  bool df, const uint8_t *adin,
+                                  uint32_t adinlen, uint32_t testmode)
 {
     pufs_status_t check;
     uint32_t val32, algo;
@@ -428,13 +414,14 @@ pufs_status_t _pufs_drbg_generate(uint8_t* out,
     // pre-generation
     if (adinlen != 0) {
         if (df) {
-            if ((check = bc_df(&dflen, algo, false,
-                     adin, adinlen, NULL, 0))
-                != SUCCESS)
+            if ((check = bc_df(&dflen, algo, false, adin, adinlen, NULL, 0)) !=
+                SUCCESS)
                 return check;
-            check = pufs_drbg_update((algo << 0 | 2 << 8 | 1 << 24), dfbuf, dflen);
+            check =
+                pufs_drbg_update((algo << 0 | 2 << 8 | 1 << 24), dfbuf, dflen);
         } else {
-            check = pufs_drbg_update((algo << 0 | 2 << 8 | 0 << 24), adin, adinlen);
+            check =
+                pufs_drbg_update((algo << 0 | 2 << 8 | 0 << 24), adin, adinlen);
         }
         if (check != SUCCESS)
             return check;
@@ -452,8 +439,7 @@ pufs_status_t _pufs_drbg_generate(uint8_t* out,
     while (i < outlen) {
         // gen_rbits
         if ((check = pufs_drbg_update((algo << 0 | 3 << 8 | (df ? 1 : 0) << 24),
-                 NULL, 0))
-            != SUCCESS)
+                                      NULL, 0)) != SUCCESS)
             return check;
         val32 = drbg_regs->status_1;
         if ((val32 & valid_check) != valid_check) {

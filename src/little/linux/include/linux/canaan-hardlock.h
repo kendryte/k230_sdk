@@ -10,4 +10,5 @@
 int hardlock_lock(int num);
 int hardlock_unlock(int num);
 int request_lock(int num);
+int release_lock(int num);
 #endif

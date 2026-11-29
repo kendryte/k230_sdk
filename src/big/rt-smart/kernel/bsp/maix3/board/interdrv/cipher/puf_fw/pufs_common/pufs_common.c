@@ -19,16 +19,16 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
+#include "pufs_internal.h"
+#include "pufs_reg_ctrl.h"
 #include <stdio.h>
 #include <string.h>
-#include "pufs_reg_ctrl.h"
-#include "pufs_internal.h"
 
 /*****************************************************************************
  * Variables
  ****************************************************************************/
 
-static char* status_msg[] = {
+static char *status_msg[] = {
     "",
     "Address alignment mismatch",
     "Space overflow",
@@ -45,7 +45,7 @@ static char* status_msg[] = {
     "Unspecific error",
 };
 
-struct pufs_context pufs_context = { .base_addr = 0x0 };
+struct pufs_context pufs_context = {.base_addr = 0x0};
 
 /*****************************************************************************
  * API functions
@@ -64,12 +64,12 @@ void pufs_module_init(uintptr_t base_addr, size_t size)
 void pufs_release(void)
 {
 #ifndef BAREMETAL
-    if (munmap((void*)pufs_context.base_addr, pufs_context.size) == -1)
+    if (munmap((void *)pufs_context.base_addr, pufs_context.size) == -1)
         err(1, "munmap 0x%08" PRIxPTR " failed", pufs_context.base_addr);
 #endif /* BAREMETAL */
 }
 
-char* pufs_strstatus(pufs_status_t status)
+char *pufs_strstatus(pufs_status_t status)
 {
     return status_msg[status];
 }

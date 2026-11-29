@@ -550,7 +550,7 @@ typedef struct {
     k_u32 roi_count_flag;
 } k_isp_ae_roi_state;
 
-/*
+
 #define K_ERR_ISP_INVALID_DEVID     K_DEF_ERR(K_ID_ISP, K_ERR_LEVEL_ERROR, K_ERR_INVALID_DEVID)
 #define K_ERR_ISP_INVALID_CHNID     K_DEF_ERR(K_ID_ISP, K_ERR_LEVEL_ERROR, K_ERR_INVALID_CHNID)
 #define K_ERR_ISP_ILLEGAL_PARAM     K_DEF_ERR(K_ID_ISP, K_ERR_LEVEL_ERROR, K_ERR_ILLEGAL_PARAM)
@@ -567,7 +567,7 @@ typedef struct {
 #define K_ERR_ISP_NOTREADY          K_DEF_ERR(K_ID_ISP, K_ERR_LEVEL_ERROR, K_ERR_NOTREADY)
 #define K_ERR_ISP_BADADDR           K_DEF_ERR(K_ID_ISP, K_ERR_LEVEL_ERROR, K_ERR_BADADDR)
 #define K_ERR_ISP_BUSY              K_DEF_ERR(K_ID_ISP, K_ERR_LEVEL_ERROR, K_ERR_BUSY)
-*/
+
 
 /** @} */ /** <!-- ==== ISP End ==== */
 #ifdef __cplusplus

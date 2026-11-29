@@ -23,13 +23,14 @@
 #define __PUFS_LOG_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-#define LOG_LEVEL_DEBUG   1
-#define LOG_LEVEL_INFO    2
-#define LOG_LEVEL_WARN    3
-#define LOG_LEVEL_ERROR   4
+#define LOG_LEVEL_DEBUG 1
+#define LOG_LEVEL_INFO  2
+#define LOG_LEVEL_WARN  3
+#define LOG_LEVEL_ERROR 4
 
 #ifndef LOG_LEVEL
 #define LOG_LEVEL LOG_LEVEL_WARN
@@ -37,30 +38,39 @@ extern "C" {
 
 #define PRINT(...) printf(__VA_ARGS__)
 
-#define LOG_PRINT(level, str, ...) PRINT("[%s] %s(): " str "\n", level, __func__, ## __VA_ARGS__)
+#define LOG_PRINT(level, str, ...)                                             \
+    PRINT("[%s] %s(): " str "\n", level, __func__, ##__VA_ARGS__)
 
 #if LOG_LEVEL <= LOG_LEVEL_DEBUG
-    #define LOG_DEBUG(...) LOG_PRINT("DEBUG", __VA_ARGS__)
+#define LOG_DEBUG(...) LOG_PRINT("DEBUG", __VA_ARGS__)
 #else
-    #define LOG_DEBUG(...) {}
+#define LOG_DEBUG(...)                                                         \
+    {                                                                          \
+    }
 #endif
 
 #if LOG_LEVEL <= LOG_LEVEL_INFO
-    #define LOG_INFO(...) LOG_PRINT("INFO", __VA_ARGS__)
+#define LOG_INFO(...) LOG_PRINT("INFO", __VA_ARGS__)
 #else
-    #define LOG_INFO(...) {}
+#define LOG_INFO(...)                                                          \
+    {                                                                          \
+    }
 #endif
 
 #if LOG_LEVEL <= LOG_LEVEL_WARN
-    #define LOG_WARN(...) LOG_PRINT("WARN", __VA_ARGS__)
+#define LOG_WARN(...) LOG_PRINT("WARN", __VA_ARGS__)
 #else
-    #define LOG_WARN(...) {}
+#define LOG_WARN(...)                                                          \
+    {                                                                          \
+    }
 #endif
 
 #if LOG_LEVEL <= LOG_LEVEL_ERROR
-    #define LOG_ERROR(...) LOG_PRINT("ERROR", __VA_ARGS__)
+#define LOG_ERROR(...) LOG_PRINT("ERROR", __VA_ARGS__)
 #else
-    #define LOG_ERROR(...) {}
+#define LOG_ERROR(...)                                                         \
+    {                                                                          \
+    }
 #endif
 
 #ifdef __cplusplus

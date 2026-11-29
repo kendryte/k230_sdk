@@ -23,18 +23,19 @@
 #define __PUFS_SM2_INTERNAL_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #include "pufs_sm2.h"
 
-/*****************************************************************************
- * Macros
- ****************************************************************************/
+    /*****************************************************************************
+     * Macros
+     ****************************************************************************/
 
 #define SM2_EC_FIELD_LENGTH 32
-#define SM2_X2Y2_LENGTH    (SM2_EC_FIELD_LENGTH * 2)
-#define SM2_C1_LENGTH      (SM2_EC_FIELD_LENGTH * 2)
+#define SM2_X2Y2_LENGTH     (SM2_EC_FIELD_LENGTH * 2)
+#define SM2_C1_LENGTH       (SM2_EC_FIELD_LENGTH * 2)
 #define SM2_C3_LENGTH       32
 
 #ifdef __cplusplus

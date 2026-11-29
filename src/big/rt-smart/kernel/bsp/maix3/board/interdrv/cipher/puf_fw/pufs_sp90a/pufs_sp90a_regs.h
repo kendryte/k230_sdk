@@ -23,30 +23,31 @@
 #define __PUFS_SP90A_REGS_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 //----------------------REGISTER SIZES--------------------------------------//
 #define PRE_SEED_LEN 48 ///< the byte length of SP90A_PRE_SEED_ADDR
-#define RBITS_LEN 16 ///< the byte length of SP90A_RBITS_ADDR
+#define RBITS_LEN    16 ///< the byte length of SP90A_RBITS_ADDR
 
-//----------------------MEMORY MAPPED REGISTER STRUCT-----------------------//
+    //----------------------MEMORY MAPPED REGISTER
+    //STRUCT-----------------------//
 
-struct pufs_drbg_regs
-{
-    volatile uint32_t version;
-    volatile uint32_t interrupt;
-    volatile uint32_t feature;
-    uint32_t _pad1;
-    volatile uint32_t status_0;
-    volatile uint32_t status_1;
-    volatile uint32_t test_mode;
-    uint32_t _pad2;
-    volatile uint32_t start;
-    volatile uint32_t cfg;
-    volatile uint32_t pre_seed[PRE_SEED_LEN/4];
-    volatile uint32_t rbits[RBITS_LEN/4];
-};
+    struct pufs_drbg_regs {
+        volatile uint32_t version;
+        volatile uint32_t interrupt;
+        volatile uint32_t feature;
+        uint32_t _pad1;
+        volatile uint32_t status_0;
+        volatile uint32_t status_1;
+        volatile uint32_t test_mode;
+        uint32_t _pad2;
+        volatile uint32_t start;
+        volatile uint32_t cfg;
+        volatile uint32_t pre_seed[PRE_SEED_LEN / 4];
+        volatile uint32_t rbits[RBITS_LEN / 4];
+    };
 
 //----------------------REGISTER BIT MASKS----------------------------------//
 #define SP90A_INTRPT_INTRPT_ST_MASK     0x00000001

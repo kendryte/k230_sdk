@@ -29,10 +29,31 @@
 #include <string.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <limits.h>
 #include "mpi_sys_api.h"
 
 
 #include "audio_sample.h"
+
+/* Fixed: Add helper function for safe integer parsing */
+static int safe_strtol(const char *str, long min_val, long max_val, long *result)
+{
+    char *endptr;
+    errno = 0;
+    long val = strtol(str, &endptr, 10);
+    
+    if (errno == ERANGE || val < min_val || val > max_val)
+    {
+        return -1;  /* Out of range */
+    }
+    if (endptr == str || *endptr != '\0')
+    {
+        return -1;  /* No digits or trailing characters */
+    }
+    *result = val;
+    return 0;
+}
 
 static  void _help()
 {
@@ -156,10 +177,19 @@ int main(int argc, char *argv[])
     }
     int nbitwidth = 16;
     int nloglevel = 0;
+    long temp_val;
     memcpy(g_wav_name,"test.wav",strlen("test.wav")+1);
 
     for (int i = 1; i < argc; i += 2)
     {
+        /* Fixed: Check for missing argument */
+        if (i + 1 >= argc)
+        {
+            printf("Error: Missing argument value for %s\n", argv[i]);
+            _help();
+            return -1;
+        }
+        
         if (strcmp(argv[i], "-help") == 0)
         {
             _help();
@@ -167,15 +197,33 @@ int main(int argc, char *argv[])
         }
         else if (strcmp(argv[i], "-samplerate") == 0)
         {
-            g_sample_rate = atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation (8000-192000) */
+            if (safe_strtol(argv[i + 1], 8000, 192000, &temp_val) != 0)
+            {
+                printf("Error: Invalid samplerate '%s' (must be 8000-192000)\n", argv[i + 1]);
+                return -1;
+            }
+            g_sample_rate = (k_u32)temp_val;
         }
         else if (strcmp(argv[i], "-type") == 0)
         {
-            g_type = atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation (0-13) */
+            if (safe_strtol(argv[i + 1], 0, 13, &temp_val) != 0)
+            {
+                printf("Error: Invalid type '%s' (must be 0-13)\n", argv[i + 1]);
+                return -1;
+            }
+            g_type = (int)temp_val;
         }
         else if (strcmp(argv[i], "-bitwidth") == 0)
         {
-            nbitwidth = atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation (16-32) */
+            if (safe_strtol(argv[i + 1], 16, 32, &temp_val) != 0)
+            {
+                printf("Error: Invalid bitwidth '%s' (must be 16, 24, or 32)\n", argv[i + 1]);
+                return -1;
+            }
+            nbitwidth = (int)temp_val;
             if (nbitwidth == 16)
             {
                 g_bit_width = KD_AUDIO_BIT_WIDTH_16;
@@ -196,23 +244,53 @@ int main(int argc, char *argv[])
         }
         else if (strcmp(argv[i], "-channels") == 0)
         {
-            g_channel_count = atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation (1-8) */
+            if (safe_strtol(argv[i + 1], 1, 8, &temp_val) != 0)
+            {
+                printf("Error: Invalid channels '%s' (must be 1-8)\n", argv[i + 1]);
+                return -1;
+            }
+            g_channel_count = (k_u32)temp_val;
         }
         else if (strcmp(argv[i], "-monochannel") == 0)
         {
-            g_mono_channel = (k_i2s_in_mono_channel)atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation (0-1) */
+            if (safe_strtol(argv[i + 1], 0, 1, &temp_val) != 0)
+            {
+                printf("Error: Invalid monochannel '%s' (must be 0 or 1)\n", argv[i + 1]);
+                return -1;
+            }
+            g_mono_channel = (k_i2s_in_mono_channel)temp_val;
         }
         else if (strcmp(argv[i], "-loglevel") == 0)
         {
-            nloglevel = atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation (0-7) */
+            if (safe_strtol(argv[i + 1], 0, 7, &temp_val) != 0)
+            {
+                printf("Error: Invalid loglevel '%s' (must be 0-7)\n", argv[i + 1]);
+                return -1;
+            }
+            nloglevel = (int)temp_val;
         }
         else if (strcmp(argv[i], "-enablecodec") == 0)
         {
-            g_enable_audio_codec = (k_bool)atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation (0-1) */
+            if (safe_strtol(argv[i + 1], 0, 1, &temp_val) != 0)
+            {
+                printf("Error: Invalid enablecodec '%s' (must be 0 or 1)\n", argv[i + 1]);
+                return -1;
+            }
+            g_enable_audio_codec = (k_bool)temp_val;
         }
         else if (strcmp(argv[i], "-i2smode") == 0)
         {
-            g_i2s_work_mode = (k_i2s_work_mode)atoi(argv[i + 1]);
+            /* Fixed: Use safe_strtol with range validation */
+            if (safe_strtol(argv[i + 1], 1, 4, &temp_val) != 0)
+            {
+                printf("Error: Invalid i2smode '%s' (must be 1-4)\n", argv[i + 1]);
+                return -1;
+            }
+            g_i2s_work_mode = (k_i2s_work_mode)temp_val;
         }
         else if (strcmp(argv[i], "-filename") == 0)
         {

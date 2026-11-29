@@ -18,17 +18,17 @@
  * ANY WAY RELATED TO THIS SOFTWARE WILL NOT EXCEED THE AMOUNT OF FEES,
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
+#include "pufs_internal.h"
+#include "pufs_rt_internal.h"
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/types.h>
 #include <sys/stat.h>
-#include <fcntl.h>
+#include <sys/types.h>
 #include <unistd.h>
-#include "pufs_internal.h"
-#include "pufs_rt_internal.h"
 
-struct pufs_rt_regs* rt_regs = NULL;
+struct pufs_rt_regs *rt_regs = NULL;
 
 /*****************************************************************************
  * Static functions
@@ -92,7 +92,8 @@ pufs_status_t otpkey_slot_check(pufs_rt_slot_t slot, uint32_t keybits)
         return E_OVERFLOW;
     // produce the alignment factor
     uint32_t align = 1;
-    for (uint32_t slotbits = OTP_KEY_BITS; keybits > slotbits; slotbits *= 2, align *= 2)
+    for (uint32_t slotbits = OTP_KEY_BITS; keybits > slotbits;
+         slotbits *= 2, align *= 2)
         ;
     // key slot alignment check
     if (((slot - OTPKEY_0) % align) != 0)
@@ -128,7 +129,7 @@ uint32_t wait_status(void)
         ;
     return rt_regs->status;
 }
-#define pufs_ptm_cfg_set(mask, ...) \
+#define pufs_ptm_cfg_set(mask, ...)                                            \
     _pufs_ptm_cfg_set(mask, DEF_ARG(__VA_ARGS__, true))
 /**
  * @brief Set/unset PTM cfg bit
@@ -253,13 +254,13 @@ void rt_write_rngclk(bool enable)
  ****************************************************************************/
 void pufs_rt_module_init(uint32_t rt_offset)
 {
-    rt_regs = (struct pufs_rt_regs*)(pufs_context.base_addr + rt_offset);
+    rt_regs = (struct pufs_rt_regs *)(pufs_context.base_addr + rt_offset);
     version_check(PUFSRT_VERSION, rt_regs->version);
 }
 /**
  * _pufs_get_uid()
  */
-pufs_status_t _pufs_get_uid(pufs_uid_st* uid, pufs_rt_slot_t slot)
+pufs_status_t _pufs_get_uid(pufs_uid_st *uid, pufs_rt_slot_t slot)
 {
     uint32_t index, *uid32;
     switch (slot) {
@@ -279,9 +280,9 @@ pufs_status_t _pufs_get_uid(pufs_uid_st* uid, pufs_rt_slot_t slot)
         return E_INVALID;
     }
 
-    memcpy(uid->uid, (void*)(rt_regs->puf + index), UIDLEN);
+    memcpy(uid->uid, (void *)(rt_regs->puf + index), UIDLEN);
 
-    uid32 = (uint32_t*)uid->uid;
+    uid32 = (uint32_t *)uid->uid;
     for (size_t i = 0; i < (UIDLEN / 4); ++i)
         *(uid32 + i) = be2le(*(uid32 + i));
 
@@ -290,9 +291,9 @@ pufs_status_t _pufs_get_uid(pufs_uid_st* uid, pufs_rt_slot_t slot)
 /**
  * _pufs_rand()
  */
-pufs_status_t _pufs_rand(uint8_t* rand, uint32_t numblks)
+pufs_status_t _pufs_rand(uint8_t *rand, uint32_t numblks)
 {
-    uint32_t* crand = (uint32_t*)rand;
+    uint32_t *crand = (uint32_t *)rand;
 
     // Register manipulation
     for (uint32_t i = 0; i < numblks; i++)
@@ -303,7 +304,7 @@ pufs_status_t _pufs_rand(uint8_t* rand, uint32_t numblks)
 /**
  * pufs_read_otp()
  */
-pufs_status_t pufs_read_otp(uint8_t* outbuf, uint32_t len, pufs_otp_addr_t addr)
+pufs_status_t pufs_read_otp(uint8_t *outbuf, uint32_t len, pufs_otp_addr_t addr)
 {
     pufs_status_t check;
     uint32_t word, start_index, wlen;
@@ -315,9 +316,9 @@ pufs_status_t pufs_read_otp(uint8_t* outbuf, uint32_t len, pufs_otp_addr_t addr)
     start_index = addr / WORD_SIZE;
 
     if (wlen > 0) {
-        memcpy(outbuf, (void*)(rt_regs->otp + start_index), wlen * WORD_SIZE);
+        memcpy(outbuf, (void *)(rt_regs->otp + start_index), wlen * WORD_SIZE);
 
-        uint32_t* out32 = (uint32_t*)outbuf;
+        uint32_t *out32 = (uint32_t *)outbuf;
         for (size_t i = 0; i < wlen; ++i)
             *(out32 + i) = be2le(*(out32 + i));
     }
@@ -333,8 +334,8 @@ pufs_status_t pufs_read_otp(uint8_t* outbuf, uint32_t len, pufs_otp_addr_t addr)
 /**
  * pufs_program_otp()
  */
-pufs_status_t pufs_program_otp(const uint8_t* inbuf, uint32_t len,
-    pufs_otp_addr_t addr)
+pufs_status_t pufs_program_otp(const uint8_t *inbuf, uint32_t len,
+                               pufs_otp_addr_t addr)
 {
     pufs_status_t check;
     uint32_t start_index = addr / WORD_SIZE;
@@ -360,10 +361,11 @@ pufs_status_t pufs_program_otp(const uint8_t* inbuf, uint32_t len,
  * pufs_lock_otp
  */
 pufs_status_t pufs_lock_otp(pufs_otp_addr_t addr, uint32_t len,
-    pufs_otp_lock_t lock)
+                            pufs_otp_lock_t lock)
 {
     pufs_status_t check;
-    uint32_t lock_val = 0, shift = 0, start = 0, end = 0, mask = 0, val32 = 0, rwlock_index;
+    uint32_t lock_val = 0, shift = 0, start = 0, end = 0, mask = 0, val32 = 0,
+             rwlock_index;
 
     if ((check = otp_range_check(addr, len)) != SUCCESS)
         return check;
@@ -407,8 +409,8 @@ pufs_status_t pufs_lock_otp(pufs_otp_addr_t addr, uint32_t len,
 /**
  * pufs_program_key2otp
  */
-pufs_status_t pufs_program_key2otp(pufs_rt_slot_t slot, const uint8_t* key,
-    uint32_t keybits)
+pufs_status_t pufs_program_key2otp(pufs_rt_slot_t slot, const uint8_t *key,
+                                   uint32_t keybits)
 {
     pufs_status_t check;
     // check OTP key slot by key length
@@ -493,7 +495,7 @@ pufs_status_t pufs_post_mask(uint64_t maskslots)
 /**
  * pufs_rt_version()
  */
-pufs_status_t pufs_rt_version(uint32_t* version, uint32_t* features)
+pufs_status_t pufs_rt_version(uint32_t *version, uint32_t *features)
 {
     *version = rt_regs->version;
     *features = rt_regs->feature;
@@ -535,7 +537,7 @@ bool rt_check_pgmprt_enable(void)
     return check_enable(rt_regs->pif[0] >> PIF_00_PGMPRT_BITS);
 }
 
-pufs_status_t rt_write_set_flag(pufs_ptm_flag_t flag, uint32_t* status)
+pufs_status_t rt_write_set_flag(pufs_ptm_flag_t flag, uint32_t *status)
 {
     uint32_t res;
     if (rt_check_tmlck_enable())

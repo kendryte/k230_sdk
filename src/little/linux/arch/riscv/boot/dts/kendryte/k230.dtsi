@@ -486,6 +486,13 @@
 			};
 		};
 
+		puf: puf@91210000 {
+			status					= "okay";
+			compatible				= "canaan,k230-puf";
+			reg						= <0x0 0x91210000 0x0 0x2000>;
+			hardlock				= <6>;
+		};
+
 		tsensor: tsensor@91107000 {
 			status					= "okay";
 			compatible				= "canaan,k230-tsensor";

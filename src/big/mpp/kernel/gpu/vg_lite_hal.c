@@ -153,7 +153,13 @@ vg_lite_error_t vg_lite_hal_allocate_contiguous(unsigned long size, void ** logi
     /* Align the size to 64 bytes. */
     aligned_size = (size + 63) & ~63;
     heap = rt_malloc(sizeof(struct mapped_memory));
+    if (!heap)
+    {
+        rt_kprintf("vg_lite_hal: malloc heap failed\n");
+        return VG_LITE_OUT_OF_MEMORY;
+    }
     if (mmz_ext_malloc_nocache("anonymous", "gpu", &phy_addr, &heap->klogical, aligned_size)) {
+        rt_free(heap);
         return VG_LITE_OUT_OF_MEMORY;
     }
     heap->map.physical = *physical = (uint32_t)phy_addr;
@@ -361,6 +367,11 @@ static int gpu_ioctl(struct dfs_fd *file, int cmd, void *args) {
 
     lwp_get_from_user(&arguments, (void *)args, sizeof(arguments));
     data = rt_malloc(arguments.bytes);
+    if (!data)
+    {
+        rt_kprintf("vg_lite: malloc data buffer failed\n");
+        return -1;
+    }
     lwp_get_from_user(data, arguments.buffer, arguments.bytes);
 
     if (arguments.command < sizeof(vg_lite_command_string) / 8) {

@@ -31,6 +31,7 @@
  
 #include "DewarpMap.h"
 
+#include <limits.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -39,8 +40,53 @@
 #include "basic.h"
 #include "dw200.h"
 
+static inline int safe_double_to_int(double value)
+{
+    if (!isfinite(value))
+        return 0;
+    if (value > (double)INT_MAX)
+        return INT_MAX;
+    if (value < (double)INT_MIN)
+        return INT_MIN;
+    return (int)value;
+}
+
+static inline int safe_scaled_double_to_int(double value, int scale)
+{
+    return safe_double_to_int(value * (double)scale);
+}
+
+static inline int safe_scaled_double_to_nonnegative_int(double value, int scale)
+{
+    double scaled = value * (double)scale;
+
+    if (!isfinite(scaled) || scaled <= 0.0)
+        return 0;
+    if (scaled > (double)INT_MAX)
+        return INT_MAX;
+    return (int)scaled;
+}
+
+static inline unsigned int pack_map_coordinates(int x, int y)
+{
+    return ((unsigned int)(unsigned short)y << 16) | (unsigned int)(unsigned short)x;
+}
+
+static inline int map_grid_fits(int widthMap, int heightMap, int cols, int rows)
+{
+    return widthMap > 0 && heightMap > 0 && widthMap >= cols && heightMap >= rows;
+}
+
+static inline int block_grid_count(int span, int block)
+{
+    return (span % block) ? (span / block + 2) : (span / block + 1);
+}
+
 int computePerspectiveFront(double *pM, int width, int height, double* scale, int *offsetx, int *offsety)
 {
+    if (!pM || !scale || !offsetx || !offsety || width <= 0 || height <= 0)
+        return -1;
+
     double inx[4] = { 0, width - 1, 0, width - 1};
     double iny[4] = { 0, 0, height - 1, height - 1};
     double outx[4] = { 0.0 };
@@ -58,29 +104,16 @@ int computePerspectiveFront(double *pM, int width, int height, double* scale, in
         outy[i] = fy;
     }
 
-    if (outx[0] < outx[2])
-        *offsetx = (int)outx[2];
-    else
-        *offsetx = (int)outx[0];
+    double startx = (outx[0] < outx[2]) ? outx[2] : outx[0];
+    double starty = (outy[0] < outy[1]) ? outy[1] : outy[0];
+    double endx = (outx[1] < outx[3]) ? outx[1] : outx[3];
+    double endy = (outy[2] < outy[3]) ? outy[2] : outy[3];
 
-    if (outy[0] < outy[1])
-        *offsety = (int)outy[1];
-    else
-        *offsety = (int)outy[0];
+    *offsetx = safe_double_to_int(startx);
+    *offsety = safe_double_to_int(starty);
 
-    int endx, endy;
-    if (outx[1] < outx[3])
-        endx = (int)outx[1];
-    else
-        endx = (int)outx[3];
-
-    if (outy[2] < outy[3])
-        endy = (int)outy[2];
-    else
-        endy = (int)outy[3];
-
-    double diffw = endx - *offsetx;
-    double diffh = endy - *offsety;
+    double diffw = endx - startx;
+    double diffh = endy - starty;
 
     double scalex = diffw / width;
     double scaley = diffh / height;
@@ -99,11 +132,12 @@ int computePerspectiveFront(double *pM, int width, int height, double* scale, in
 //wcu: create or update, 5bits, bit5 1:create, bit3, =1: screen4 update ~bit0,=1: screen0 update; screen num from up to down, left to right
 void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap, int bitsMap, int fractionalBitMap, int widthSrc, int heightSrc, int widthDst, int heightDst,
     float centerX, float centerY, double maxRadius, int horizon, int verticalUp, int verticalDown, int blockW, int blockH, int wcu,
-    double offAngleUL, double offAngleUR, double offAngleDL, double offAngleDR, double fovUL, double fovUR, double fovDL, double fovDR, int panoAtWin,
+	double offAngleUL, double offAngleUR, double offAngleDL, double offAngleDR, double fovUL, double fovUR, double fovDL, double fovDR, int panoAtWin,
 	double centerOffsetRatioUL, double centerOffsetRatioUR, double centerOffsetRatioDL, double centerOffsetRatioDR, 
 	double circleOffsetRatioUL, double circleOffsetRatioUR, double circleOffsetRatioDL, double circleOffsetRatioDR)
 {
-    if (!warpMap || !widthDst || !heightDst)
+    if (!warpMap || widthMap < 1 || heightMap < 1 || widthSrc < 1 || heightSrc < 1 ||
+        widthDst < 1 || heightDst < 1 || blockW < 1 || blockH < 1)
         return;
     double cdUL = 0.1*maxRadius, cdUR = 0.1*maxRadius, cdDL = 0.1*maxRadius, cdDR = 0.1*maxRadius;
     double odUL = 0.1*maxRadius, odUR = 0.1*maxRadius, odDL = 0.1*maxRadius, odDR = 0.1*maxRadius;
@@ -113,9 +147,9 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
     unsigned int *pMapy = warpMap + widthMap*heightMap;
     int mapvaluex;
     int mapvaluey;
-    int mapvalue;
+    unsigned int mapvalue;
     int splitN = 1;
-    float* rhos = (float*)malloc(sizeof(float)*heightDst * 4);
+    float* rhos = NULL;
     
         float offThe = 0.9999;
         if (centerOffsetRatioUL<0 || centerOffsetRatioUR<0 || centerOffsetRatioDL<0 || centerOffsetRatioDR<0||
@@ -168,6 +202,68 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
         }
     }
 
+    {
+        int required_rows = block_grid_count(heightDst, blockH);
+        int required_cols = block_grid_count(widthDst, blockW);
+
+        if (2 == splitN)
+        {
+            int lineh = (horizon + blockH / 2) / blockH * blockH;
+            int lineh2 = heightDst - lineh;
+            required_rows = block_grid_count(lineh, blockH) + block_grid_count(lineh2, blockH);
+        }
+        else if (3 == splitN)
+        {
+            int lineh = (horizon + blockH / 2) / blockH * blockH;
+            int lineh2 = heightDst - lineh;
+            required_rows = block_grid_count(lineh, blockH) + block_grid_count(lineh2, blockH);
+
+            if ((verticalUp > blockW / 2) && (verticalUp < widthDst))
+            {
+                int linevul = (verticalUp + blockW / 2) / blockW * blockW;
+                int linevur = widthDst - linevul;
+                int split_cols = block_grid_count(linevul, blockW) + block_grid_count(linevur, blockW);
+                if (split_cols > required_cols)
+                    required_cols = split_cols;
+            }
+            else if ((verticalDown > blockW / 2) && (verticalDown < widthDst))
+            {
+                int linevdl = (verticalDown + blockW / 2) / blockW * blockW;
+                int linevdr = widthDst - linevdl;
+                int split_cols = block_grid_count(linevdl, blockW) + block_grid_count(linevdr, blockW);
+                if (split_cols > required_cols)
+                    required_cols = split_cols;
+            }
+        }
+        else if (4 == splitN)
+        {
+            int lineh = (horizon + blockH / 2) / blockH * blockH;
+            int lineh2 = heightDst - lineh;
+            int linevul = (verticalUp + blockW / 2) / blockW * blockW;
+            int linevur = widthDst - linevul;
+            int linevdl = (verticalDown + blockW / 2) / blockW * blockW;
+            int linevdr = widthDst - linevdl;
+            required_rows = block_grid_count(lineh, blockH) + block_grid_count(lineh2, blockH);
+
+            int up_cols = block_grid_count(linevul, blockW) + block_grid_count(linevur, blockW);
+            int down_cols = block_grid_count(linevdl, blockW) + block_grid_count(linevdr, blockW);
+            required_cols = up_cols > down_cols ? up_cols : down_cols;
+        }
+        else if (5 == splitN)
+        {
+            int linevul = (verticalUp + blockW / 2) / blockW * blockW;
+            int linevur = widthDst - linevul;
+            required_cols = block_grid_count(linevul, blockW) + block_grid_count(linevur, blockW);
+        }
+
+        if (!map_grid_fits(widthMap, heightMap, required_cols, required_rows))
+            return;
+    }
+
+    rhos = (float*)malloc(sizeof(float)*heightDst * 4);
+    if (!rhos)
+        return;
+
     int phi, rho, i, j;
     double Kmag;
     // precalculate scaled rho
@@ -183,7 +279,7 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
         int cols = (widthDst % blockW) ? (widthDst / blockW + 2) : (widthDst / blockW + 1);
 
         //horizon start
-        for (phi = 0, i = 0; i < cols; phi += BLOCK_SIZE, i++)
+        for (phi = 0, i = 0; i < cols; phi += blockW, i++)
         {
             if ((cols - 1) == i)
                 phi = widthDst - 1;
@@ -191,7 +287,7 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
             double cp = cos(KKy);
             double sp = sin(KKy);
 
-            for (rho = 0, j = 0; j < rows; rho += BLOCK_SIZE, j++)
+            for (rho = 0, j = 0; j < rows; rho += blockH, j++)
             {
                 if ((rows - 1) == j)
                     rho = heightDst - 1;
@@ -200,15 +296,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                 if ( bitsMap<17)
                 {
-                    mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                    mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                    mapvalue = ((mapvaluey << 16) | mapvaluex);
+                    mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                    mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                    mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                     pMapx[j*widthMap + i] = (unsigned int)mapvalue;
                 }
                 else if (bitsMap < 32)
                 {
-                    mapvaluex = ((int)(x*fracVaule));
-                    mapvaluey = ((int)(y*fracVaule));
+                    mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                    mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                     pMapx[j*widthMap + i] = mapvaluex;
                     pMapy[j*widthMap + i] = mapvaluey;
                 }
@@ -262,15 +358,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                     if (bitsMap<17)
                     {
-                        mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                        mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                        mapvalue = ((mapvaluey << 16) | mapvaluex);
+                        mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                        mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                        mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                         pMapx[j*widthMap + i] = (unsigned int)mapvalue;
                     }
                     else if (bitsMap < 32)
                     {
-                        mapvaluex = ((int)(x*fracVaule));
-                        mapvaluey = ((int)(y*fracVaule));
+                        mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                        mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                         pMapx[j*widthMap + i] = mapvaluex;
                         pMapy[j*widthMap + i] = mapvaluey;
                     }
@@ -297,15 +393,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                     if (bitsMap<17)
                     {
-                        mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                        mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                        mapvalue = ((mapvaluey << 16) | mapvaluex);
+                        mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                        mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                        mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                         pMapx[(j + rowsUp)*widthMap + i] = (unsigned int)mapvalue;
                     }
                     else if (bitsMap < 32)
                     {
-                        mapvaluex = ((int)(x*fracVaule));
-                        mapvaluey = ((int)(y*fracVaule));
+                        mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                        mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                         pMapx[(j + rowsUp)*widthMap + i] = mapvaluex;
                         pMapy[(j + rowsUp)*widthMap + i] = mapvaluey;
                     }
@@ -377,15 +473,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                         if (bitsMap<17)
                         {
-                            mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                            mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                            mapvalue = ((mapvaluey << 16) | mapvaluex);
+                            mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                            mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                            mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                             pMapx[j*widthMap + i] = (unsigned int)mapvalue;
                         }
                         else if (bitsMap < 32)
                         {
-                            mapvaluex = ((int)(x*fracVaule));
-                            mapvaluey = ((int)(y*fracVaule));
+                            mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                            mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                             pMapx[j*widthMap + i] = mapvaluex;
                             pMapy[j*widthMap + i] = mapvaluey;
                         }
@@ -414,15 +510,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                         if (bitsMap<17)
                         {
-                            mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                            mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                            mapvalue = ((mapvaluey << 16) | mapvaluex);
+                            mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                            mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                            mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                             pMapx[j*widthMap + i + colsl] = (unsigned int)mapvalue;
                         }
                         else if (bitsMap < 32)
                         {
-                            mapvaluex = ((int)(x*fracVaule));
-                            mapvaluey = ((int)(y*fracVaule));
+                            mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                            mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                             pMapx[j*widthMap + i + colsl] = mapvaluex;
                             pMapy[j*widthMap + i + colsl] = mapvaluey;
                         }
@@ -450,15 +546,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                         if (bitsMap<17)
                         {
-                            mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                            mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                            mapvalue = ((mapvaluey << 16) | mapvaluex);
+                            mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                            mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                            mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                             pMapx[(j+rowsUp)*widthMap + i] = (unsigned int)mapvalue;
                         }
                         else if (bitsMap < 32)
                         {
-                            mapvaluex = ((int)(x*fracVaule));
-                            mapvaluey = ((int)(y*fracVaule));
+                            mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                            mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                             pMapx[(j + rowsUp)*widthMap + i] = mapvaluex;
                             pMapy[(j + rowsUp)*widthMap + i] = mapvaluey;
                         }
@@ -517,15 +613,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                         if (bitsMap<17)
                         {
-                            mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                            mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                            mapvalue = ((mapvaluey << 16) | mapvaluex);
+                            mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                            mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                            mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                             pMapx[j*widthMap + i] = (unsigned int)mapvalue;
                         }
                         else if (bitsMap < 32)
                         {
-                            mapvaluex = ((int)(x*fracVaule));
-                            mapvaluey = ((int)(y*fracVaule));
+                            mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                            mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                             pMapx[j*widthMap + i] = mapvaluex;
                             pMapy[j*widthMap + i] = mapvaluey;
                         }
@@ -553,15 +649,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                         if (bitsMap<17)
                         {
-                            mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                            mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                            mapvalue = ((mapvaluey << 16) | mapvaluex);
+                            mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                            mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                            mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                             pMapx[(j + rowsUp)*widthMap + i] = (unsigned int)mapvalue;
                         }
                         else if (bitsMap < 32)
                         {
-                            mapvaluex = ((int)(x*fracVaule));
-                            mapvaluey = ((int)(y*fracVaule));
+                            mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                            mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                             pMapx[(j + rowsUp)*widthMap + i] = mapvaluex;
                             pMapy[(j + rowsUp)*widthMap + i] = mapvaluey;
                         }
@@ -589,15 +685,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                         if (bitsMap<17)
                         {
-                            mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                            mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                            mapvalue = ((mapvaluey << 16) | mapvaluex);
+                            mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                            mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                            mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                             pMapx[(j + rowsUp)*widthMap + i + colsl] = (unsigned int)mapvalue;
                         }
                         else if (bitsMap < 32)
                         {
-                            mapvaluex = ((int)(x*fracVaule));
-                            mapvaluey = ((int)(y*fracVaule));
+                            mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                            mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                             pMapx[(j + rowsUp)*widthMap + i + colsl] = mapvaluex;
                             pMapy[(j + rowsUp)*widthMap + i + colsl] = mapvaluey;
                         }
@@ -679,15 +775,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
 						if (bitsMap<17)
 						{
-							mapvaluex = ((int)(x*fracVaule) & 0xffff);
-							mapvaluey = ((int)(y*fracVaule) & 0xffff);
-							mapvalue = ((mapvaluey << 16) | mapvaluex);
+							mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+							mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+							mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
 							pMapx[j*widthMap + i] = (unsigned int)mapvalue;
 						}
 						else if (bitsMap < 32)
 						{
-							mapvaluex = ((int)(x*fracVaule));
-							mapvaluey = ((int)(y*fracVaule));
+							mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+							mapvaluey = safe_scaled_double_to_int(y, fracVaule);
 							pMapx[j*widthMap + i] = mapvaluex;
 							pMapy[j*widthMap + i] = mapvaluey;
 						}
@@ -713,15 +809,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
 						if (bitsMap<17)
 						{
-							mapvaluex = ((int)(x*fracVaule) & 0xffff);
-							mapvaluey = ((int)(y*fracVaule) & 0xffff);
-							mapvalue = ((mapvaluey << 16) | mapvaluex);
+							mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+							mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+							mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
 							pMapx[j*widthMap + i] = (unsigned int)mapvalue;
 						}
 						else if (bitsMap < 32)
 						{
-							mapvaluex = ((int)(x*fracVaule));
-							mapvaluey = ((int)(y*fracVaule));
+							mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+							mapvaluey = safe_scaled_double_to_int(y, fracVaule);
 							pMapx[j*widthMap + i] = mapvaluex;
 							pMapy[j*widthMap + i] = mapvaluey;
 						}
@@ -751,15 +847,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                     if (bitsMap<17)
                     {
-                        mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                        mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                        mapvalue = ((mapvaluey << 16) | mapvaluex);
+                        mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                        mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                        mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                         pMapx[(j + rowsUp)*widthMap + i] = (unsigned int)mapvalue;
                     }
                     else if (bitsMap < 32)
                     {
-                        mapvaluex = ((int)(x*fracVaule));
-                        mapvaluey = ((int)(y*fracVaule));
+                        mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                        mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                         pMapx[(j + rowsUp)*widthMap + i] = mapvaluex;
                         pMapy[(j + rowsUp)*widthMap + i] = mapvaluey;
                     }
@@ -788,15 +884,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                     if (bitsMap<17)
                     {
-                        mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                        mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                        mapvalue = ((mapvaluey << 16) | mapvaluex);
+                        mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                        mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                        mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                         pMapx[j*widthMap + i + colsUpLeft] = (unsigned int)mapvalue;
                     }
                     else if (bitsMap < 32)
                     {
-                        mapvaluex = ((int)(x*fracVaule));
-                        mapvaluey = ((int)(y*fracVaule));
+                        mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                        mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                         pMapx[j*widthMap + i + colsUpLeft] = mapvaluex;
                         pMapy[j*widthMap + i + colsUpLeft] = mapvaluey;
                     }
@@ -824,15 +920,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                     if (bitsMap<17)
                     {
-                        mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                        mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                        mapvalue = ((mapvaluey << 16) | mapvaluex);
+                        mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                        mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                        mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                         pMapx[(j + rowsUp)*widthMap + i + colsDownLeft] = (unsigned int)mapvalue;
                     }
                     else if (bitsMap < 32)
                     {
-                        mapvaluex = ((int)(x*fracVaule));
-                        mapvaluey = ((int)(y*fracVaule));
+                        mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                        mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                         pMapx[(j + rowsUp)*widthMap + i + colsDownLeft] = mapvaluex;
                         pMapy[(j + rowsUp)*widthMap + i + colsDownLeft] = mapvaluey;
                     }
@@ -895,15 +991,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                         if (bitsMap<17)
                         {
-                            mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                            mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                            mapvalue = ((mapvaluey << 16) | mapvaluex);
+                            mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                            mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                            mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                             pMapx[j*widthMap + i] = (unsigned int)mapvalue;
                         }
                         else if (bitsMap < 32)
                         {
-                            mapvaluex = ((int)(x*fracVaule));
-                            mapvaluey = ((int)(y*fracVaule));
+                            mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                            mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                             pMapx[j*widthMap + i] = mapvaluex;
                             pMapy[j*widthMap + i] = mapvaluey;
                         }
@@ -931,15 +1027,15 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 
                         if (bitsMap<17)
                         {
-                            mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                            mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                            mapvalue = ((mapvaluey << 16) | mapvaluex);
+                            mapvaluex = (safe_scaled_double_to_int(x, fracVaule) & 0xffff);
+                            mapvaluey = (safe_scaled_double_to_int(y, fracVaule) & 0xffff);
+                            mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                             pMapx[j*widthMap + i + colsL] = (unsigned int)mapvalue;
                         }
                         else if (bitsMap < 32)
                         {
-                            mapvaluex = ((int)(x*fracVaule));
-                            mapvaluey = ((int)(y*fracVaule));
+                            mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+                            mapvaluey = safe_scaled_double_to_int(y, fracVaule);
                             pMapx[j*widthMap + i + colsL] = mapvaluex;
                             pMapy[j*widthMap + i + colsL] = mapvaluey;
                         }
@@ -958,7 +1054,8 @@ void CreateUpdateWarpPolarMap(unsigned int* warpMap, int widthMap, int heightMap
 void CreateUpdateFisheyeExpandMap(unsigned int* warpMap, int widthMap, int heightMap, int bitsMap, int fractionalBitMap, int widthSrc, int heightSrc, int widthDst, int heightDst,
     float centerX, float centerY, double maxRadius, int blockW, int blockH)
 {
-    if (!warpMap || widthDst < 1 || widthSrc < 1 || heightDst < 1 || heightSrc < 1 ||
+    if (!warpMap || widthMap < 1 || heightMap < 1 || blockW < 1 || blockH < 1 ||
+        widthDst < 1 || widthSrc < 1 || heightDst < 1 || heightSrc < 1 ||
         widthDst > 0x1fff || widthSrc>0x1fff || heightSrc>0x1fff || heightDst > 0x1fff)
         return;
 
@@ -971,8 +1068,12 @@ void CreateUpdateFisheyeExpandMap(unsigned int* warpMap, int widthMap, int heigh
 
     int gridrows = (heightDst%blockH) ? (heightDst / blockH + 2) : (heightDst / blockH + 1);
     int gridcols = (widthDst%blockW) ? (widthDst / blockW + 2) : (widthDst / blockW + 1);
+    if (!map_grid_fits(widthMap, heightMap, gridcols, gridrows))
+        return;
+
     int fracVaule = (1 << fractionalBitMap);
-    int mapvaluex, mapvaluey, mapvalue;
+    int mapvaluex, mapvaluey;
+    unsigned int mapvalue;
 
     for (int j = 0, r = 0; r < gridrows; j += blockH, r++)
     {
@@ -988,17 +1089,15 @@ void CreateUpdateFisheyeExpandMap(unsigned int* warpMap, int widthMap, int heigh
             double diff_i = i*kmagx - radius;
             float x = (float)(diff_i*dist_y / radius + centerX);
             float y = j;
+            mapvaluex = safe_scaled_double_to_int(x, fracVaule);
+            mapvaluey = safe_scaled_double_to_int(y, fracVaule);
             if (bitsMap<17)
             {
-                mapvaluex = ((int)(x*fracVaule) & 0xffff);
-                mapvaluey = ((int)(y*fracVaule) & 0xffff);
-                mapvalue = ((mapvaluey << 16) | mapvaluex);
+                mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                 pMapx[r*widthMap + c] = (unsigned int)mapvalue;
             }
             else if (bitsMap < 32)
             {
-                mapvaluex = ((int)(x*fracVaule));
-                mapvaluey = ((int)(y*fracVaule));
                 pMapx[r*widthMap + c] = mapvaluex;
                 pMapy[r*widthMap + c] = mapvaluey;
             }
@@ -1171,8 +1270,8 @@ void vsInitUndistortRectifyMap(double* _cameraMatrix, double* _distCoeffs,
             double v = fy*(y*kr + p1*(r2 + 2 * y2) + p2*_2xy) + v0;
             if (m1type == MAP_16SC2)
             {
-                int iu = (int)floor(u*INTER_TAB_SIZE);
-                int iv = (int)floor(v*INTER_TAB_SIZE);
+                int iu = safe_double_to_int(floor(u * INTER_TAB_SIZE));
+                int iv = safe_double_to_int(floor(v * INTER_TAB_SIZE));
                 m1[j * 2] = (short)(iu >> INTER_BITS);
                 m1[j * 2 + 1] = (short)(iv >> INTER_BITS);
                 m2[j] = (unsigned short)((iv & (INTER_TAB_SIZE - 1))*INTER_TAB_SIZE + (iu & (INTER_TAB_SIZE - 1)));
@@ -1311,8 +1410,8 @@ void vsInitUndistortRectifyMap2(double* _cameraMatrix, double* _distCoeffs,
             double v = fy*(y*kr + p1*(r2 + 2 * y2) + p2*_2xy) + v0;
             if (m1type == MAP_16SC2)
             {
-                int iu = (int)floor(u*INTER_TAB_SIZE);
-                int iv = (int)floor(v*INTER_TAB_SIZE);
+                int iu = safe_double_to_int(floor(u * INTER_TAB_SIZE));
+                int iv = safe_double_to_int(floor(v * INTER_TAB_SIZE));
                 m1[j * 2] = (short)(iu >> INTER_BITS);
                 m1[j * 2 + 1] = (short)(iv >> INTER_BITS);
                 m2[j] = (unsigned short)((iv & (INTER_TAB_SIZE - 1))*INTER_TAB_SIZE + (iu & (INTER_TAB_SIZE - 1)));
@@ -1334,7 +1433,8 @@ void vsInitUndistortRectifyMap2(double* _cameraMatrix, double* _distCoeffs,
 
 int CreateUpdateDewarpMap(unsigned int* warpMap, int widthMap, int heightMap, int bitsMap, int fractionalBitMap, double *_cameraMatrix, double *_distCoeffs, int _width, int _height, float _fovRatio, int blockW, int blockH)
 {
-    if (!_cameraMatrix || !_distCoeffs)
+    if (!warpMap || !_cameraMatrix || !_distCoeffs || widthMap < 1 || heightMap < 1 ||
+        _width < 1 || _height < 1 || blockW < 1 || blockH < 1)
         return -1;
     double *cameraMatrix = _cameraMatrix;
     double *distCoeffs = _distCoeffs;
@@ -1372,10 +1472,13 @@ int CreateUpdateDewarpMap(unsigned int* warpMap, int widthMap, int heightMap, in
     int size_width = _width;
     int size_height = _height;
     int fracVaule = (1 << fractionalBitMap);
-    int mapvaluex, mapvaluey, mapvalue;
+    int mapvaluex, mapvaluey;
+    unsigned int mapvalue;
 
     int gridcols = (size_width%blockW) ? (size_width / blockW + 2) : (size_width / blockW + 1);
     int gridrows = (size_height%blockH) ? (size_height / blockH + 2) : (size_height / blockH + 1);
+    if (!map_grid_fits(widthMap, heightMap, gridcols, gridrows))
+        return -1;
 
     double u0_new = newCameraMatrix[2], v0_new = newCameraMatrix[5];
     double fx_new = newCameraMatrix[0], fy_new = newCameraMatrix[4];
@@ -1398,21 +1501,15 @@ int CreateUpdateDewarpMap(unsigned int* warpMap, int widthMap, int heightMap, in
             double kr = (1 + ((k3*r2 + k2)*r2 + k1)*r2) / (1 + ((k6*r2 + k5)*r2 + k4)*r2);
             double u = fx*(x*kr + p1*_2xy + p2*(r2 + 2 * x2)) + u0;
             double v = fy*(y*kr + p1*(r2 + 2 * y2) + p2*_2xy) + v0;
-            if((int)(u*fracVaule) < 0)
-                u=0;
-            if((int)(v*fracVaule) < 0)
-                v=0;
+            mapvaluex = safe_scaled_double_to_nonnegative_int(u, fracVaule);
+            mapvaluey = safe_scaled_double_to_nonnegative_int(v, fracVaule);
             if (bitsMap<17)
             {
-                mapvaluex = ((int)(u*fracVaule) & 0xffff);
-                mapvaluey = ((int)(v*fracVaule) & 0xffff);
-                mapvalue = ((mapvaluey << 16) | mapvaluex);
+                mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                 map1_part[r*widthMap + c] = (unsigned int)mapvalue;
             }
             else if (bitsMap < 32)
             {
-                mapvaluex = ((int)(u*fracVaule));
-                mapvaluey = ((int)(v*fracVaule));
                 map1_part[r*widthMap + c] = mapvaluex;
                 map2_part[r*widthMap + c] = mapvaluey;
             }
@@ -1486,8 +1583,8 @@ void fisheyeInitUndistortRectifyMap(double* camMat, double* distV, double* R, do
 
             if (m1type == MAP_16SC2)
             {
-                int iu = (int)(u*INTER_TAB_SIZE);
-                int iv = (int)(v*INTER_TAB_SIZE);
+                int iu = safe_scaled_double_to_int(u, INTER_TAB_SIZE);
+                int iv = safe_scaled_double_to_int(v, INTER_TAB_SIZE);
                 m1[j * 2 + 0] = (short)(iu >> INTER_BITS);
                 m1[j * 2 + 1] = (short)(iv >> INTER_BITS);
                 m2[j] = (ushort)((iv & (INTER_TAB_SIZE - 1))*INTER_TAB_SIZE + (iu & (INTER_TAB_SIZE - 1)));
@@ -1575,8 +1672,8 @@ void fisheyeInitUndistortRectifyMap2(double* camMat, double* distV, double* R, d
 
             if (m1type == MAP_16SC2)
             {
-                int iu = (int)(u*INTER_TAB_SIZE);
-                int iv = (int)(v*INTER_TAB_SIZE);
+                int iu = safe_scaled_double_to_int(u, INTER_TAB_SIZE);
+                int iv = safe_scaled_double_to_int(v, INTER_TAB_SIZE);
                 m1[j * 2 + 0] = (short)(iu >> INTER_BITS);
                 m1[j * 2 + 1] = (short)(iv >> INTER_BITS);
                 m2[j] = (ushort)((iv & (INTER_TAB_SIZE - 1))*INTER_TAB_SIZE + (iu & (INTER_TAB_SIZE - 1)));
@@ -1596,7 +1693,8 @@ void fisheyeInitUndistortRectifyMap2(double* camMat, double* distV, double* R, d
 
 int CreateUpdateFisheyeDewarpMap(unsigned int* warpMap, int widthMap, int heightMap, int bitsMap, int fractionalBitMap, double *_cameraMatrix, double *_distCoeffs, int _width, int _height, float _fovRatio, int blockW, int blockH)
 {
-    if (!_cameraMatrix || !_distCoeffs)
+    if (!warpMap || !_cameraMatrix || !_distCoeffs || widthMap < 1 || heightMap < 1 ||
+        _width < 1 || _height < 1 || blockW < 1 || blockH < 1)
         return -1;
     int img_width = _width;
     int img_height = _height;
@@ -1605,7 +1703,8 @@ int CreateUpdateFisheyeDewarpMap(unsigned int* warpMap, int widthMap, int height
     double newcameraMatrix[9] = { 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 };
     double fovRatio = 1.0;
     int fracVaule = (1 << fractionalBitMap);
-    int mapvaluex, mapvaluey, mapvalue;
+    int mapvaluex, mapvaluey;
+    unsigned int mapvalue;
 
     if (_fovRatio > 0.0f)
         fovRatio = _fovRatio;
@@ -1641,6 +1740,8 @@ int CreateUpdateFisheyeDewarpMap(unsigned int* warpMap, int widthMap, int height
 
     int cols = (img_width%blockW) ? (img_width / blockW + 2) : (img_width / blockW + 1);
     int rows = (img_height%blockH) ? (img_height / blockH + 2) : (img_height / blockH + 1);
+    if (!map_grid_fits(widthMap, heightMap, cols, rows))
+        return -1;
 
     for (int i = 0, rr = 0; rr < rows; i += blockH, rr++)
     {
@@ -1665,18 +1766,16 @@ int CreateUpdateFisheyeDewarpMap(unsigned int* warpMap, int widthMap, int height
             double scale = (r == 0) ? 1.0 : theta_d / r;
             double u = f[0] * x*scale + c[0];
             double v = f[1] * y*scale + c[1];
+            mapvaluex = safe_scaled_double_to_int(u, fracVaule);
+            mapvaluey = safe_scaled_double_to_int(v, fracVaule);
 
             if (bitsMap<17)
             {
-                mapvaluex = ((int)(u*fracVaule) & 0xffff);
-                mapvaluey = ((int)(v*fracVaule) & 0xffff);
-                mapvalue = ((mapvaluey << 16) | mapvaluex);
+                mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                 pfxMap[rr*widthMap + cc] = (unsigned int)mapvalue;
             }
             else if (bitsMap < 32)
             {
-                mapvaluex = ((int)(u*fracVaule));
-                mapvaluey = ((int)(v*fracVaule));
                 pfxMap[rr*widthMap + cc] = mapvaluex;
                 pfyMap[rr*widthMap + cc] = mapvaluey;
             }
@@ -1689,7 +1788,8 @@ int CreateUpdateFisheyeDewarpMap(unsigned int* warpMap, int widthMap, int height
 int CreateUpdatePerspectiveMap(unsigned int* warpMap, int widthMap, int heightMap, int bitsMap, int fractionalBitMap, double *_M0,
         int _width, int _height, int blockW, int blockH, float scalefx, float scalefy, float shiftx, float shifty)
 {
-    if (!_M0 || !warpMap)
+    if (!_M0 || !warpMap || widthMap < 1 || heightMap < 1 ||
+        _width < 1 || _height < 1 || blockW < 1 || blockH < 1)
         return 1;
 
     int width = _width;
@@ -1719,9 +1819,11 @@ int CreateUpdatePerspectiveMap(unsigned int* warpMap, int widthMap, int heightMa
     invmatM.step = invmatM.cols * sizeof(double);
     invmatM.data = invM;
 
-    vsInvert(&matM, &invmatM, VS_DECOMP_LU);
+    if (!vsInvert(&matM, &invmatM, VS_DECOMP_LU))
+        return 1;
 
-    int mapvaluex, mapvaluey, mapvalue;
+    int mapvaluex, mapvaluey;
+    unsigned int mapvalue;
     int fracVaule = (1 << fractionalBitMap);
 
     unsigned int *pfxMap = warpMap;
@@ -1729,6 +1831,8 @@ int CreateUpdatePerspectiveMap(unsigned int* warpMap, int widthMap, int heightMa
 
     int cols = (width%blockW) ? (width / blockW + 2) : (width / blockW + 1);
     int rows = (height%blockH) ? (height / blockH + 2) : (height / blockH + 1);
+    if (!map_grid_fits(widthMap, heightMap, cols, rows))
+        return 1;
 
     //create perspective map
     for (int y = 0, j = 0; j < rows; y += blockH, j++)
@@ -1746,18 +1850,16 @@ int CreateUpdatePerspectiveMap(unsigned int* warpMap, int widthMap, int heightMa
             double w = w0 ? 1. / w0 : 0;
             double fx = x0*w;
             double fy = y0*w;
+            mapvaluex = safe_scaled_double_to_int(fx, fracVaule);
+            mapvaluey = safe_scaled_double_to_int(fy, fracVaule);
 
             if (bitsMap<17)
             {
-                mapvaluex = ((int)(fx*fracVaule) & 0xffff);
-                mapvaluey = ((int)(fy*fracVaule) & 0xffff);
-                mapvalue = ((mapvaluey << 16) | mapvaluex);
+                mapvalue = pack_map_coordinates(mapvaluex, mapvaluey);
                 pfxMap[j*widthMap + i] = (unsigned int)mapvalue;
             }
             else if (bitsMap < 32)
             {
-                mapvaluex = ((int)(fx*fracVaule));
-                mapvaluey = ((int)(fy*fracVaule));
                 pfxMap[j*widthMap + i] = mapvaluex;
                 pfyMap[j*widthMap + i] = mapvaluey;
             }
@@ -1896,8 +1998,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                     if (fy >(heightSrc - 1)) fy = heightSrc - 1;
                 }
 
-                ix = (int)(fx*fracVaule);
-                iy = (int)(fy*fracVaule);
+                ix = safe_scaled_double_to_int(fx, fracVaule);
+                iy = safe_scaled_double_to_int(fy, fracVaule);
 
                 pgridmapx[y*mapWidth + x] = ix;
                 pgridmapy[y*mapWidth + x] = iy;
@@ -1912,8 +2014,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                 if (fy < 0)    fy = 0.0f;
                 if (fy >(heightSrc - 1)) fy = heightSrc - 1;
             }
-            ix = (int)(fx*fracVaule);
-            iy = (int)(fy*fracVaule);
+            ix = safe_scaled_double_to_int(fx, fracVaule);
+            iy = safe_scaled_double_to_int(fy, fracVaule);
             pgridmapx[y*mapWidth + mapWidth - 1] = ix;
             pgridmapy[y*mapWidth + mapWidth - 1] = iy;
         }
@@ -1931,8 +2033,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                 if (fy < 0)    fy = 0.0f;
                 if (fy >(heightSrc - 1)) fy = heightSrc - 1;
             }
-            ix = (int)(fx*fracVaule);
-            iy = (int)(fy*fracVaule);
+            ix = safe_scaled_double_to_int(fx, fracVaule);
+            iy = safe_scaled_double_to_int(fy, fracVaule);
             pgridmapx[gridRows*mapWidth + x] = ix;
             pgridmapy[gridRows*mapWidth + x] = iy;
         }
@@ -1946,8 +2048,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
             if (fy < 0)    fy = 0.0f;
             if (fy >(heightSrc - 1)) fy = heightSrc - 1;
         }
-        ix = (int)(fx*fracVaule);
-        iy = (int)(fy*fracVaule);
+        ix = safe_scaled_double_to_int(fx, fracVaule);
+        iy = safe_scaled_double_to_int(fy, fracVaule);
         pgridmapx[gridRows*mapWidth + mapWidth - 1] = ix;
         pgridmapy[gridRows*mapWidth + mapWidth - 1] = iy;
     }
@@ -1969,8 +2071,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                         fy = *(srcMapy + (sumh - 1)*width + sumw - 1);
                         clipSizef(&fx, 0.0f, widthSrc - 1);
                         clipSizef(&fy, 0.0f, heightSrc - 1);
-                        ix = (int)(fx*fracVaule);
-                        iy = (int)(fy*fracVaule);
+                        ix = safe_scaled_double_to_int(fx, fracVaule);
+                        iy = safe_scaled_double_to_int(fy, fracVaule);
                         pgridmapx[j*mapWidth + i] = ix;
                         pgridmapy[j*mapWidth + i] = iy;
 
@@ -1980,8 +2082,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                     fy = *(srcMapy + (sumh - 1)*width + sumw);
                     clipSizef(&fx, 0.0f, widthSrc - 1);
                     clipSizef(&fy, 0.0f, heightSrc - 1);
-                    ix = (int)(fx*fracVaule);
-                    iy = (int)(fy*fracVaule);
+                    ix = safe_scaled_double_to_int(fx, fracVaule);
+                    iy = safe_scaled_double_to_int(fy, fracVaule);
                     pgridmapx[j*mapWidth + i] = ix;
                     pgridmapy[j*mapWidth + i] = iy;
                 }
@@ -1990,8 +2092,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                 fy = *(srcMapy + (sumh - 1)*width + width - 1);
                 clipSizef(&fx, 0.0f, widthSrc - 1);
                 clipSizef(&fy, 0.0f, heightSrc - 1);
-                ix = (int)(fx*fracVaule);
-                iy = (int)(fy*fracVaule);
+                ix = safe_scaled_double_to_int(fx, fracVaule);
+                iy = safe_scaled_double_to_int(fy, fracVaule);
                 pgridmapx[j*mapWidth + i] = ix;
                 pgridmapy[j*mapWidth + i] = iy;
 
@@ -2006,8 +2108,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                         fy = *(srcMapy + sumh*width + sumw - 1);
                         clipSizef(&fx, 0.0f, widthSrc - 1);
                         clipSizef(&fy, 0.0f, heightSrc - 1);
-                        ix = (int)(fx*fracVaule);
-                        iy = (int)(fy*fracVaule);
+                        ix = safe_scaled_double_to_int(fx, fracVaule);
+                        iy = safe_scaled_double_to_int(fy, fracVaule);
                         pgridmapx[j*mapWidth + i] = ix;
                         pgridmapy[j*mapWidth + i] = iy;
 
@@ -2017,8 +2119,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                     fy = *(srcMapy + sumh*width + sumw);
                     clipSizef(&fx, 0.0f, widthSrc - 1);
                     clipSizef(&fy, 0.0f, heightSrc - 1);
-                    ix = (int)(fx*fracVaule);
-                    iy = (int)(fy*fracVaule);
+                    ix = safe_scaled_double_to_int(fx, fracVaule);
+                    iy = safe_scaled_double_to_int(fy, fracVaule);
                     pgridmapx[j*mapWidth + i] = ix;
                     pgridmapy[j*mapWidth + i] = iy;
                 }
@@ -2035,8 +2137,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                         fy = *(srcMapy + sumh*width + sumw - 1);
                         clipSizef(&fx, 0.0f, widthSrc - 1);
                         clipSizef(&fy, 0.0f, heightSrc - 1);
-                        ix = (int)(fx*fracVaule);
-                        iy = (int)(fy*fracVaule);
+                        ix = safe_scaled_double_to_int(fx, fracVaule);
+                        iy = safe_scaled_double_to_int(fy, fracVaule);
                         pgridmapx[j*mapWidth + i] = ix;
                         pgridmapy[j*mapWidth + i] = iy;
 
@@ -2047,8 +2149,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
 
                     clipSizef(&fx, 0.0f, widthSrc - 1);
                     clipSizef(&fy, 0.0f, heightSrc - 1);
-                    ix = (int)(fx*fracVaule);
-                    iy = (int)(fy*fracVaule);
+                    ix = safe_scaled_double_to_int(fx, fracVaule);
+                    iy = safe_scaled_double_to_int(fy, fracVaule);
                     pgridmapx[j*mapWidth + i] = ix;
                     pgridmapy[j*mapWidth + i] = iy;
                 }
@@ -2065,8 +2167,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                         fy = *(srcMapy + sumh*width + sumw - 1);
                         clipSizef(&fx, 0.0f, widthSrc - 1);
                         clipSizef(&fy, 0.0f, heightSrc - 1);
-                        ix = (int)(fx*fracVaule);
-                        iy = (int)(fy*fracVaule);
+                        ix = safe_scaled_double_to_int(fx, fracVaule);
+                        iy = safe_scaled_double_to_int(fy, fracVaule);
                         pgridmapx[j*mapWidth + i] = ix;
                         pgridmapy[j*mapWidth + i] = iy;
 
@@ -2076,8 +2178,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                     fy = *(srcMapy + sumh*width + sumw);
                     clipSizef(&fx, 0.0f, widthSrc - 1);
                     clipSizef(&fy, 0.0f, heightSrc - 1);
-                    ix = (int)(fx*fracVaule);
-                    iy = (int)(fy*fracVaule);
+                    ix = safe_scaled_double_to_int(fx, fracVaule);
+                    iy = safe_scaled_double_to_int(fy, fracVaule);
                     pgridmapx[j*mapWidth + i] = ix;
                     pgridmapy[j*mapWidth + i] = iy;
                 }
@@ -2087,8 +2189,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
             fy = *(srcMapy + sumh*width + width - 1);
             clipSizef(&fx, 0.0f, widthSrc - 1);
             clipSizef(&fy, 0.0f, heightSrc - 1);
-            ix = (int)(fx*fracVaule);
-            iy = (int)(fy*fracVaule);
+            ix = safe_scaled_double_to_int(fx, fracVaule);
+            iy = safe_scaled_double_to_int(fy, fracVaule);
             pgridmapx[j*mapWidth + i] = ix;
             pgridmapy[j*mapWidth + i] = iy;
         }
@@ -2103,8 +2205,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
                 fy = *(srcMapy + (height - 1)*width + sumw - 1);
                 clipSizef(&fx, 0.0f, widthSrc - 1);
                 clipSizef(&fy, 0.0f, heightSrc - 1);
-                ix = (int)(fx*fracVaule);
-                iy = (int)(fy*fracVaule);
+                ix = safe_scaled_double_to_int(fx, fracVaule);
+                iy = safe_scaled_double_to_int(fy, fracVaule);
                 pgridmapx[j*mapWidth + i] = ix;
                 pgridmapy[j*mapWidth + i] = iy;
 
@@ -2114,8 +2216,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
             fy = *(srcMapy + (height - 1)*width + sumw);
             clipSizef(&fx, 0.0f, widthSrc - 1);
             clipSizef(&fy, 0.0f, heightSrc - 1);
-            ix = (int)(fx*fracVaule);
-            iy = (int)(fy*fracVaule);
+            ix = safe_scaled_double_to_int(fx, fracVaule);
+            iy = safe_scaled_double_to_int(fy, fracVaule);
             pgridmapx[j*mapWidth + i] = ix;
             pgridmapy[j*mapWidth + i] = iy;
         }
@@ -2123,8 +2225,8 @@ int CreateGridMapInt(float* srcMapx, float* srcMapy, GridMapS* gridMap, int widt
         fy = *(srcMapy + (height - 1)*width + width - 1);
         clipSizef(&fx, 0.0f, widthSrc - 1);
         clipSizef(&fy, 0.0f, heightSrc - 1);
-        ix = (int)(fx*fracVaule);
-        iy = (int)(fy*fracVaule);
+        ix = safe_scaled_double_to_int(fx, fracVaule);
+        iy = safe_scaled_double_to_int(fy, fracVaule);
         pgridmapx[j*mapWidth + i] = ix;
         pgridmapy[j*mapWidth + i] = iy;
     }

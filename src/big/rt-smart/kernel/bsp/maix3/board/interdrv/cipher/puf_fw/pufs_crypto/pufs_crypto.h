@@ -23,20 +23,21 @@
 #define __PUFS_CRYPTO_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #include <stdint.h>
 
-/*****************************************************************************
- * API functions
- ****************************************************************************/
-/**
- * @brief Initialize Crypto engine
- *
- * @param[in] crypto_offset crypto offset of memory map
- */
-void pufs_crypto_module_init(uintptr_t crypto_offset);
+    /*****************************************************************************
+     * API functions
+     ****************************************************************************/
+    /**
+     * @brief Initialize Crypto engine
+     *
+     * @param[in] crypto_offset crypto offset of memory map
+     */
+    void pufs_crypto_module_init(uintptr_t crypto_offset);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

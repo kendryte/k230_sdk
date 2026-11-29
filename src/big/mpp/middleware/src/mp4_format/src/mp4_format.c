@@ -467,6 +467,7 @@ int kd_mp4_create_track(KD_HANDLE mp4_handle, KD_HANDLE *track_handle, k_mp4_tra
 
     if (!track_set_to_mp4) {
         printf("kd_mp4_create_track: mp4 already cannot creat new track.\n");
+        free(track);
         return -1;
     }
 

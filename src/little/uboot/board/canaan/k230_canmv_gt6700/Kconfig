@@ -1,0 +1,28 @@
+if TARGET_K230_CANMV_GT6700
+
+config SYS_CPU
+	default "k230"
+
+config SYS_VENDOR
+    default "canaan"
+
+config SYS_BOARD
+    default "k230_canmv_gt6700"
+
+config SYS_CONFIG_NAME
+    default "k230_evb"
+
+
+config BOARD_SPECIFIC_OPTIONS # dummy
+	def_bool y
+	select RISCV_THEAD
+choice
+	prompt "ddr typy freq"
+    default CANMV_GT6700_LPDDR4_2667
+
+config CANMV_GT6700_LPDDR4_2667
+	bool LP4_2667
+config CANMV_GT6700_LPDDR4_3200
+	bool LP4_3200
+endchoice
+endif

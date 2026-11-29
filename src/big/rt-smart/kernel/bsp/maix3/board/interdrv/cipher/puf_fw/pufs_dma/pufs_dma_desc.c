@@ -18,25 +18,27 @@
  * ANY WAY RELATED TO THIS SOFTWARE WILL NOT EXCEED THE AMOUNT OF FEES,
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
+#include "pufs_dma_internal.h"
+#include "pufs_internal.h"
 #include <stdio.h>
 #include <string.h>
-#include "pufs_internal.h"
-#include "pufs_dma_internal.h"
 
 /*****************************************************************************
  * Static variables
  ****************************************************************************/
-struct dma_sg_mem sg_mem = { .base_addr = 0x0 };
-static pufs_dma_sg_internal_desc_st *desc_list_head = NULL, *desc_list_tail = NULL;
+struct dma_sg_mem sg_mem = {.base_addr = 0x0};
+static pufs_dma_sg_internal_desc_st *desc_list_head = NULL,
+                                    *desc_list_tail = NULL;
 
 /*****************************************************************************
  * Internal Functions
  ****************************************************************************/
-static pufs_dma_sg_internal_desc_st* dma_sg_new_decriptor(void)
+static pufs_dma_sg_internal_desc_st *dma_sg_new_decriptor(void)
 {
     uint32_t index;
     uintptr_t addr;
-    for (index = 0; index < 32 && (sg_mem.desc_bitmap & (1 << index)) != 0; index++)
+    for (index = 0; index < 32 && (sg_mem.desc_bitmap & (1 << index)) != 0;
+         index++)
         ;
 
     if (index == 32) {
@@ -45,14 +47,14 @@ static pufs_dma_sg_internal_desc_st* dma_sg_new_decriptor(void)
     }
 
     addr = VIRT_ADDR(sg_mem.base_addr + (SGDMA_DESCRIPTOR_SIZE * index));
-    memset((void*)addr, 0x0, SGDMA_DESCRIPTOR_SIZE);
+    memset((void *)addr, 0x0, SGDMA_DESCRIPTOR_SIZE);
 
     sg_mem.desc_bitmap |= (1 << index);
 
-    return (pufs_dma_sg_internal_desc_st*)(addr);
+    return (pufs_dma_sg_internal_desc_st *)(addr);
 }
 
-static inline void set_bit(uint32_t* addr, uint32_t offset, bool cfg)
+static inline void set_bit(uint32_t *addr, uint32_t offset, bool cfg)
 {
     if (cfg)
         *addr |= (1 << offset);
@@ -60,7 +62,7 @@ static inline void set_bit(uint32_t* addr, uint32_t offset, bool cfg)
         *addr &= ~(1 << offset);
 }
 
-static void dma_sg_desc_write_dsc_pause(pufs_dma_sg_internal_desc_st* desc)
+static void dma_sg_desc_write_dsc_pause(pufs_dma_sg_internal_desc_st *desc)
 {
     uint32_t cfg = be2le(desc->cfg);
     set_bit(&cfg, DMA_DSC_CFG_4_DN_PAUSE_BITS, true);
@@ -68,19 +70,18 @@ static void dma_sg_desc_write_dsc_pause(pufs_dma_sg_internal_desc_st* desc)
     desc->cfg = le2be(cfg);
 }
 
-void dma_sg_desc_write_addr(pufs_dma_sg_internal_desc_st* desc,
-    uintptr_t write_addr,
-    uintptr_t read_addr,
-    uint32_t length)
+void dma_sg_desc_write_addr(pufs_dma_sg_internal_desc_st *desc,
+                            uintptr_t write_addr, uintptr_t read_addr,
+                            uint32_t length)
 {
     desc->write_addr = le2be(write_addr);
     desc->read_addr = le2be(read_addr);
     desc->length = le2be(length);
 }
 
-void dma_sg_desc_write_dsc_config(pufs_dma_sg_internal_desc_st* desc,
-    pufs_dma_dsc_attr_st* attr,
-    pufs_dma_sg_desc_opts_st* opts)
+void dma_sg_desc_write_dsc_config(pufs_dma_sg_internal_desc_st *desc,
+                                  pufs_dma_dsc_attr_st *attr,
+                                  pufs_dma_sg_desc_opts_st *opts)
 {
     uint32_t cfg = be2le(desc->cfg);
 
@@ -104,10 +105,10 @@ void dma_sg_desc_write_dsc_config(pufs_dma_sg_internal_desc_st* desc,
     desc->cfg = le2be(cfg);
 }
 
-void dma_sg_desc_write_key_config(pufs_dma_sg_internal_desc_st* desc,
-    pufs_key_type_t keytype,
-    pufs_algo_type_t algo,
-    uint32_t size, uint32_t slot_index)
+void dma_sg_desc_write_key_config(pufs_dma_sg_internal_desc_st *desc,
+                                  pufs_key_type_t keytype,
+                                  pufs_algo_type_t algo, uint32_t size,
+                                  uint32_t slot_index)
 {
     uint32_t cfg = 0;
     cfg |= slot_index << DMA_KEY_CFG_0_KEY_IDX_BITS;
@@ -117,13 +118,14 @@ void dma_sg_desc_write_key_config(pufs_dma_sg_internal_desc_st* desc,
     desc->key_cfg = le2be(cfg);
 }
 
-void dma_sg_desc_write_crypto_config(pufs_dma_sg_internal_desc_st* desc, uint32_t cfg0, uint32_t cfg1)
+void dma_sg_desc_write_crypto_config(pufs_dma_sg_internal_desc_st *desc,
+                                     uint32_t cfg0, uint32_t cfg1)
 {
     desc->cypt_cfg[0] = le2be(cfg0);
     desc->cypt_cfg[1] = le2be(cfg1);
 }
 
-void dma_sg_desc_append_to_list(pufs_dma_sg_internal_desc_st* desc)
+void dma_sg_desc_append_to_list(pufs_dma_sg_internal_desc_st *desc)
 {
     if (desc_list_head == NULL) {
         desc_list_head = desc;
@@ -144,14 +146,15 @@ void pufs_dma_sg_init(uintptr_t base_addr)
     sg_mem.desc_bitmap = 0x0;
 }
 
-pufs_dma_sg_internal_desc_st* dma_sg_new_read_ctx_descriptor(uintptr_t crypto_ctx_addr)
+pufs_dma_sg_internal_desc_st *
+dma_sg_new_read_ctx_descriptor(uintptr_t crypto_ctx_addr)
 {
-    pufs_dma_sg_internal_desc_st* desc;
-    pufs_dma_sg_desc_opts_st opts = { .done_interrupt = false,
-        .done_pause = false,
-        .head = true,
-        .tail = true,
-        .offset = 0x0 };
+    pufs_dma_sg_internal_desc_st *desc;
+    pufs_dma_sg_desc_opts_st opts = {.done_interrupt = false,
+                                     .done_pause = false,
+                                     .head = true,
+                                     .tail = true,
+                                     .offset = 0x0};
 
     if ((desc = dma_sg_new_decriptor()) == NULL)
         return NULL;
@@ -166,19 +169,20 @@ pufs_dma_sg_internal_desc_st* dma_sg_new_read_ctx_descriptor(uintptr_t crypto_ct
     return desc;
 }
 
-pufs_dma_sg_internal_desc_st* dma_sg_new_data_descriptor(void)
+pufs_dma_sg_internal_desc_st *dma_sg_new_data_descriptor(void)
 {
     return dma_sg_new_decriptor();
 }
 
-pufs_dma_sg_internal_desc_st* dma_sg_new_write_ctx_descriptor(uintptr_t crypto_ctx_addr)
+pufs_dma_sg_internal_desc_st *
+dma_sg_new_write_ctx_descriptor(uintptr_t crypto_ctx_addr)
 {
-    pufs_dma_sg_internal_desc_st* desc;
-    pufs_dma_sg_desc_opts_st opts = { .done_interrupt = false,
-        .done_pause = false,
-        .head = true,
-        .tail = true,
-        .offset = 0x0 };
+    pufs_dma_sg_internal_desc_st *desc;
+    pufs_dma_sg_desc_opts_st opts = {.done_interrupt = false,
+                                     .done_pause = false,
+                                     .head = true,
+                                     .tail = true,
+                                     .offset = 0x0};
 
     if ((desc = dma_sg_new_decriptor()) == NULL)
         return NULL;
@@ -192,10 +196,11 @@ pufs_dma_sg_internal_desc_st* dma_sg_new_write_ctx_descriptor(uintptr_t crypto_c
     return desc;
 }
 
-void dma_sg_free_descriptor(pufs_dma_sg_internal_desc_st* desc)
+void dma_sg_free_descriptor(pufs_dma_sg_internal_desc_st *desc)
 {
     uint32_t index;
-    index = (PHY_ADDR(((uintptr_t)desc)) - sg_mem.base_addr) / SGDMA_DESCRIPTOR_SIZE;
+    index = (PHY_ADDR(((uintptr_t)desc)) - sg_mem.base_addr) /
+            SGDMA_DESCRIPTOR_SIZE;
     sg_mem.desc_bitmap &= ~(1 << index);
 }
 
@@ -206,7 +211,8 @@ void dma_sg_free_all_descriptor(void)
         if (desc_list_head->next == 0x0)
             desc_list_head = NULL;
         else
-            desc_list_head = (pufs_dma_sg_internal_desc_st*)(uint64_t)(VIRT_ADDR(be2le(desc_list_head->next)));
+            desc_list_head = (pufs_dma_sg_internal_desc_st *)(uint64_t)(
+                VIRT_ADDR(be2le(desc_list_head->next)));
     }
 }
 
@@ -244,6 +250,6 @@ pufs_status_t pufs_dma_sg_start(void)
 void pufs_dma_sg_release(void)
 {
 #ifndef BAREMETAL
-    munmap((void*)sg_mem.virt_base_addr, DEFAULT_DESC_MEM_SIZE);
+    munmap((void *)sg_mem.virt_base_addr, DEFAULT_DESC_MEM_SIZE);
 #endif
 }

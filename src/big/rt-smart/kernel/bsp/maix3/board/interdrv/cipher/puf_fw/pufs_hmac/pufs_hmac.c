@@ -19,15 +19,15 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
+#include "pufs_dma_internal.h"
+#include "pufs_hmac_internal.h"
+#include "pufs_internal.h"
+#include "pufs_ka_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "pufs_internal.h"
-#include "pufs_hmac_internal.h"
-#include "pufs_ka_internal.h"
-#include "pufs_dma_internal.h"
 
-struct pufs_hmac_regs* hmac_regs = NULL;
+struct pufs_hmac_regs *hmac_regs = NULL;
 
 /*****************************************************************************
  * Static variables
@@ -36,7 +36,7 @@ struct pufs_hmac_regs* hmac_regs = NULL;
 /*****************************************************************************
  * Static functions
  ****************************************************************************/
-static pufs_status_t hmac_get_cfg(pufs_hmac_ctx* hmac_ctx, uint32_t* cfg)
+static pufs_status_t hmac_get_cfg(pufs_hmac_ctx *hmac_ctx, uint32_t *cfg)
 {
     switch (hmac_ctx->hash) {
     case SHA_224:
@@ -78,8 +78,8 @@ static pufs_status_t hmac_get_cfg(pufs_hmac_ctx* hmac_ctx, uint32_t* cfg)
     return SUCCESS;
 }
 
-static pufs_status_t hmac_set_dgst_length(pufs_hmac_ctx* hmac_ctx,
-    pufs_dgst_st* md)
+static pufs_status_t hmac_set_dgst_length(pufs_hmac_ctx *hmac_ctx,
+                                          pufs_dgst_st *md)
 {
     switch (hmac_ctx->hash) {
     case SHA_224:
@@ -103,7 +103,9 @@ static pufs_status_t hmac_set_dgst_length(pufs_hmac_ctx* hmac_ctx,
     return SUCCESS;
 }
 
-static bool hmac_check_sgdma_descriptors(uint32_t block_size, pufs_dma_sg_desc_st* descs, uint32_t descs_len)
+static bool hmac_check_sgdma_descriptors(uint32_t block_size,
+                                         pufs_dma_sg_desc_st *descs,
+                                         uint32_t descs_len)
 {
     if (descs == NULL || descs_len == 0)
         return false;
@@ -127,12 +129,9 @@ static bool hmac_check_sgdma_descriptors(uint32_t block_size, pufs_dma_sg_desc_s
  * @param[in] keybits   The key length in bits.
  * @return              SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t hmac_ctx_init(hmac_op op,
-    pufs_hmac_ctx* hmac_ctx,
-    pufs_hash_t hash,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+static pufs_status_t hmac_ctx_init(hmac_op op, pufs_hmac_ctx *hmac_ctx,
+                                   pufs_hash_t hash, pufs_key_type_t keytype,
+                                   size_t keyaddr, uint32_t keybits)
 {
     pufs_dgst_st stkey;
     pufs_status_t check;
@@ -186,12 +185,13 @@ static pufs_status_t hmac_ctx_init(hmac_op op,
         return E_FIRMWARE;
     }
     if (op == HMAC_HMAC) {
-        if ((keytype != SWKEY) && ((check = keyslot_check(true, keytype, (uint32_t)keyaddr, keybits)) != SUCCESS))
+        if ((keytype != SWKEY) &&
+            ((check = keyslot_check(true, keytype, (uint32_t)keyaddr,
+                                    keybits)) != SUCCESS))
             return check;
         if ((keytype == SWKEY) && (keybits > B2b(hmac_ctx->blocklen))) {
-            if ((check = pufs_hash(&stkey, (const uint8_t*)keyaddr,
-                     b2B(keybits), hash))
-                != SUCCESS)
+            if ((check = pufs_hash(&stkey, (const uint8_t *)keyaddr,
+                                   b2B(keybits), hash)) != SUCCESS)
                 return check;
             keybits = B2b(stkey.dlen);
             keyaddr = (size_t)stkey.dgst;
@@ -212,14 +212,13 @@ static pufs_status_t hmac_ctx_init(hmac_op op,
         hmac_ctx->keyslot = (uint32_t)keyaddr;
     else {
         memset(hmac_ctx->key, 0, HMAC_BLOCK_MAXLEN);
-        memcpy(hmac_ctx->key, (const void*)keyaddr, b2B(keybits));
+        memcpy(hmac_ctx->key, (const void *)keyaddr, b2B(keybits));
     }
 
     return SUCCESS;
 }
 
-static pufs_status_t __hmac_ctx_final(pufs_hmac_ctx* hmac_ctx,
-    pufs_dgst_st* md)
+static pufs_status_t __hmac_ctx_final(pufs_hmac_ctx *hmac_ctx, pufs_dgst_st *md)
 {
     if (md == NULL)
         return E_INVALID;
@@ -232,17 +231,16 @@ static pufs_status_t __hmac_ctx_final(pufs_hmac_ctx* hmac_ctx,
  * @brief Pass the input into the HMAC hardware
  *
  * @param[in]  hmac_ctx  HMAC context.
- * @param[out] md        The pointer to the space which the digest is written to.
+ * @param[out] md        The pointer to the space which the digest is written
+ * to.
  * @param[in]  msg       The message.
  * @param[in]  msglen    The length of the message in bytes.
  * @param[in]  last      True if the input for this operation ends.
  * @return               SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t ___hmac_ctx_update(pufs_hmac_ctx* hmac_ctx,
-    pufs_dgst_st* md,
-    const uint8_t* msg,
-    uint32_t msglen,
-    bool last)
+static pufs_status_t ___hmac_ctx_update(pufs_hmac_ctx *hmac_ctx,
+                                        pufs_dgst_st *md, const uint8_t *msg,
+                                        uint32_t msglen, bool last)
 {
     uint32_t val32;
     pufs_status_t check;
@@ -254,20 +252,21 @@ static pufs_status_t ___hmac_ctx_update(pufs_hmac_ctx* hmac_ctx,
         return E_BUSY;
 
     dma_write_config_0(false, false, false);
-    dma_write_data_block_config(hmac_ctx->start ? false : true, last, true, true, 0);
+    dma_write_data_block_config(hmac_ctx->start ? false : true, last, true,
+                                true, 0);
 
     if (hmac_ctx->op == HMAC_HMAC && hmac_ctx->keytype == SWKEY) {
         crypto_write_sw_key(hmac_ctx->key, SW_KEY_MAXLEN);
         for (int i = 0; i + SW_KEY_MAXLEN < HMAC_BLOCK_MAXLEN; i += 4) {
-            val32 = be2le(*((uint32_t*)(hmac_ctx->key + SW_KEY_MAXLEN + i)));
-            *((uint32_t*)(hmac_regs->sw_key + i)) = val32;
+            val32 = be2le(*((uint32_t *)(hmac_ctx->key + SW_KEY_MAXLEN + i)));
+            *((uint32_t *)(hmac_regs->sw_key + i)) = val32;
         }
     }
 
-    dma_write_key_config_0(hmac_ctx->keytype,
-        ALGO_TYPE_HMAC,
-        (hmac_ctx->keybits < 512) ? hmac_ctx->keybits : 512,
-        get_key_slot_idx(hmac_ctx->keytype, hmac_ctx->keyslot));
+    dma_write_key_config_0(hmac_ctx->keytype, ALGO_TYPE_HMAC,
+                           (hmac_ctx->keybits < 512) ? hmac_ctx->keybits : 512,
+                           get_key_slot_idx(hmac_ctx->keytype,
+                                            hmac_ctx->keyslot));
 
     if (hmac_ctx->start)
         crypto_write_dgst(hmac_ctx->state, DGST_INT_STATE_LEN);
@@ -305,11 +304,9 @@ static pufs_status_t ___hmac_ctx_update(pufs_hmac_ctx* hmac_ctx,
     return SUCCESS;
 }
 
-static pufs_status_t __hmac_ctx_update(pufs_hmac_ctx* hmac_ctx,
-    pufs_dgst_st* md,
-    const uint8_t* msg,
-    uint32_t msglen,
-    bool last)
+static pufs_status_t __hmac_ctx_update(pufs_hmac_ctx *hmac_ctx,
+                                       pufs_dgst_st *md, const uint8_t *msg,
+                                       uint32_t msglen, bool last)
 {
     pufs_status_t ret;
     uint32_t len;
@@ -334,10 +331,8 @@ static pufs_status_t __hmac_ctx_update(pufs_hmac_ctx* hmac_ctx,
  * @see __hmac_ctx_update().
  * @return SUCCESS on success, otherwise an error code.
  */
-static pufs_status_t hmac_ctx_update(hmac_op op,
-    pufs_hmac_ctx* hmac_ctx,
-    const uint8_t* msg,
-    uint32_t msglen)
+static pufs_status_t hmac_ctx_update(hmac_op op, pufs_hmac_ctx *hmac_ctx,
+                                     const uint8_t *msg, uint32_t msglen)
 {
     pufs_status_t check;
     // check hmac_ctx is owned by this operation (hash or HMAC)
@@ -348,27 +343,32 @@ static pufs_status_t hmac_ctx_update(hmac_op op,
         return SUCCESS;
 
     blsegs segs = segment(hmac_ctx->buff, hmac_ctx->buflen, msg, msglen,
-        hmac_ctx->blocklen, hmac_ctx->minlen);
+                          hmac_ctx->blocklen, hmac_ctx->minlen);
     hmac_ctx->buflen = 0;
 
     for (uint32_t i = 0; i < segs.nsegs; i++) {
         if (segs.seg[i].process) // process
         {
             if ((check = __hmac_ctx_update(hmac_ctx, NULL, segs.seg[i].addr,
-                     segs.seg[i].len, false))
-                != SUCCESS) {
+                                           segs.seg[i].len, false)) !=
+                SUCCESS) {
                 // release hmac context
                 hmac_ctx->op = HMAC_AVAILABLE;
                 return check;
             }
         } else // keep in the internal buffer
         {
-            if ((segs.seg[i].addr == hmac_ctx->buff) && (hmac_ctx->buflen == 0)) { // skip copy what already in the right place
+            if ((segs.seg[i].addr == hmac_ctx->buff) &&
+                (hmac_ctx->buflen ==
+                 0)) { // skip copy what already in the right place
                 hmac_ctx->buflen += segs.seg[i].len;
             } else // copy into the buffer
             {
-                if (lwp_get_from_user(hmac_ctx->buff + hmac_ctx->buflen, (void*)segs.seg[i].addr, segs.seg[i].len) == 0)
-                    memcpy(hmac_ctx->buff + hmac_ctx->buflen, segs.seg[i].addr, segs.seg[i].len);
+                if (lwp_get_from_user(hmac_ctx->buff + hmac_ctx->buflen,
+                                      (void *)segs.seg[i].addr,
+                                      segs.seg[i].len) == 0)
+                    memcpy(hmac_ctx->buff + hmac_ctx->buflen, segs.seg[i].addr,
+                           segs.seg[i].len);
                 hmac_ctx->buflen += segs.seg[i].len;
             }
         }
@@ -377,22 +377,23 @@ static pufs_status_t hmac_ctx_update(hmac_op op,
     return SUCCESS;
 }
 
-static pufs_status_t hmac_ctx_sg_append(hmac_op op,
-    pufs_hmac_ctx* hmac_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+static pufs_status_t hmac_ctx_sg_append(hmac_op op, pufs_hmac_ctx *hmac_ctx,
+                                        pufs_dma_sg_desc_st *descs,
+                                        uint32_t descs_len, bool last)
 {
     pufs_status_t check;
     uint32_t value32, key_size = 0, plen = 0;
-    pufs_dma_sg_internal_desc_st* desc;
-    pufs_dma_dsc_attr_st* attr;
-    pufs_dma_sg_desc_opts_st opts = { .offset = 0x0, .done_interrupt = false, .done_pause = false };
+    pufs_dma_sg_internal_desc_st *desc;
+    pufs_dma_dsc_attr_st *attr;
+    pufs_dma_sg_desc_opts_st opts = {.offset = 0x0,
+                                     .done_interrupt = false,
+                                     .done_pause = false};
 
     if (hmac_ctx->op != op)
         return E_UNAVAIL;
 
-    if (hmac_check_sgdma_descriptors(hmac_ctx->blocklen, descs, descs_len) != true)
+    if (hmac_check_sgdma_descriptors(hmac_ctx->blocklen, descs, descs_len) !=
+        true)
         return E_INVALID;
 
     // initialize crypto_io_ctx
@@ -401,7 +402,8 @@ static pufs_status_t hmac_ctx_sg_append(hmac_op op,
         hmac_ctx->crypto_io_ctx = crypto_new_crypto_io_ctx();
 
         if (op == HMAC_HMAC && hmac_ctx->keytype == SWKEY)
-            crypto_io_write_sw_key(hmac_ctx->crypto_io_ctx, hmac_ctx->key, SW_KEY_MAXLEN);
+            crypto_io_write_sw_key(hmac_ctx->crypto_io_ctx, hmac_ctx->key,
+                                   SW_KEY_MAXLEN);
     }
 
     if (hmac_ctx->op == HMAC_HMAC) {
@@ -441,10 +443,12 @@ static pufs_status_t hmac_ctx_sg_append(hmac_op op,
         else
             opts.tail = false;
 
-        dma_sg_desc_write_addr(desc, descs[index].write_addr, descs[index].read_addr, descs[index].length);
+        dma_sg_desc_write_addr(desc, descs[index].write_addr,
+                               descs[index].read_addr, descs[index].length);
         dma_sg_desc_write_dsc_config(desc, attr, &opts);
-        dma_sg_desc_write_key_config(desc, hmac_ctx->keytype,
-            ALGO_TYPE_HMAC, (hmac_ctx->keybits < 512) ? hmac_ctx->keybits : 512,
+        dma_sg_desc_write_key_config(
+            desc, hmac_ctx->keytype, ALGO_TYPE_HMAC,
+            (hmac_ctx->keybits < 512) ? hmac_ctx->keybits : 512,
             get_key_slot_idx(hmac_ctx->keytype, hmac_ctx->keyslot));
         plen = hmac_ctx->curlen > 0 ? (hmac_ctx->curlen + key_size) : 0;
         dma_sg_desc_write_crypto_config(desc, value32, plen);
@@ -462,8 +466,7 @@ static pufs_status_t hmac_ctx_sg_append(hmac_op op,
     return SUCCESS;
 }
 
-static pufs_status_t hmac_ctx_sg_done(pufs_hash_ctx* hmac_ctx,
-    pufs_dgst_st* md)
+static pufs_status_t hmac_ctx_sg_done(pufs_hash_ctx *hmac_ctx, pufs_dgst_st *md)
 {
     pufs_status_t check;
     if ((check = hmac_set_dgst_length(hmac_ctx, md)) != SUCCESS)
@@ -484,9 +487,8 @@ static pufs_status_t hmac_ctx_sg_done(pufs_hash_ctx* hmac_ctx,
  * @see __hmac_ctx_update().
  * @return SUCCESS on success, otherwise an error code.
  */
-pufs_status_t hmac_ctx_final(hmac_op op,
-    pufs_hmac_ctx* hmac_ctx,
-    pufs_dgst_st* md)
+pufs_status_t hmac_ctx_final(hmac_op op, pufs_hmac_ctx *hmac_ctx,
+                             pufs_dgst_st *md)
 {
     pufs_status_t check = SUCCESS;
 
@@ -499,7 +501,7 @@ pufs_status_t hmac_ctx_final(hmac_op op,
         check = E_INVALID;
     else
         check = __hmac_ctx_update(hmac_ctx, md, hmac_ctx->buff,
-            hmac_ctx->buflen, true);
+                                  hmac_ctx->buflen, true);
     if (check != SUCCESS)
         goto done;
 
@@ -515,16 +517,16 @@ done:
  ****************************************************************************/
 void pufs_hmac_module_init(uint32_t hmac_offset)
 {
-    hmac_regs = (struct pufs_hmac_regs*)(pufs_context.base_addr + hmac_offset);
+    hmac_regs = (struct pufs_hmac_regs *)(pufs_context.base_addr + hmac_offset);
     version_check(HMAC_VERSION, hmac_regs->version);
 }
 
 /**
  * pufs_hmac_ctx_new()
  */
-pufs_hmac_ctx* pufs_hmac_ctx_new(void)
+pufs_hmac_ctx *pufs_hmac_ctx_new(void)
 {
-    pufs_hmac_ctx* ret;
+    pufs_hmac_ctx *ret;
 
     ret = malloc(sizeof(pufs_hmac_ctx));
     if (ret != NULL) {
@@ -538,7 +540,7 @@ pufs_hmac_ctx* pufs_hmac_ctx_new(void)
 /**
  * pufs_hmac_ctx_free()
  */
-void pufs_hmac_ctx_free(pufs_hmac_ctx* hmac_ctx)
+void pufs_hmac_ctx_free(pufs_hmac_ctx *hmac_ctx)
 {
     if (hmac_ctx != NULL) {
         memset(hmac_ctx, 0, sizeof(pufs_hmac_ctx));
@@ -550,7 +552,7 @@ void pufs_hmac_ctx_free(pufs_hmac_ctx* hmac_ctx)
 /**
  * pufs_hash_init()
  */
-pufs_status_t pufs_hash_init(pufs_hash_ctx* hash_ctx, pufs_hash_t hash)
+pufs_status_t pufs_hash_init(pufs_hash_ctx *hash_ctx, pufs_hash_t hash)
 {
     return hmac_ctx_init(HMAC_HASH, hash_ctx, hash, 0, 0, 0);
 }
@@ -558,23 +560,20 @@ pufs_status_t pufs_hash_init(pufs_hash_ctx* hash_ctx, pufs_hash_t hash)
 /**
  * pufs_hash_update()
  */
-pufs_status_t pufs_hash_update(pufs_hash_ctx* hash_ctx,
-    const uint8_t* msg,
-    uint32_t msglen)
+pufs_status_t pufs_hash_update(pufs_hash_ctx *hash_ctx, const uint8_t *msg,
+                               uint32_t msglen)
 {
     return hmac_ctx_update(HMAC_HASH, hash_ctx, msg, msglen);
 }
 
-pufs_status_t pufs_hash_sg_append(pufs_hash_ctx* hash_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_hash_sg_append(pufs_hash_ctx *hash_ctx,
+                                  pufs_dma_sg_desc_st *descs,
+                                  uint32_t descs_len, bool last)
 {
     return hmac_ctx_sg_append(HMAC_HASH, hash_ctx, descs, descs_len, last);
 }
 
-pufs_status_t pufs_hash_sg_done(pufs_hash_ctx* hash_ctx,
-    pufs_dgst_st* md)
+pufs_status_t pufs_hash_sg_done(pufs_hash_ctx *hash_ctx, pufs_dgst_st *md)
 {
     return hmac_ctx_sg_done(hash_ctx, md);
 }
@@ -582,7 +581,7 @@ pufs_status_t pufs_hash_sg_done(pufs_hash_ctx* hash_ctx,
 /**
  * pufs_hash_final()
  */
-pufs_status_t pufs_hash_final(pufs_hash_ctx* hash_ctx, pufs_dgst_st* md)
+pufs_status_t pufs_hash_final(pufs_hash_ctx *hash_ctx, pufs_dgst_st *md)
 {
     return hmac_ctx_final(HMAC_HASH, hash_ctx, md);
 }
@@ -590,13 +589,11 @@ pufs_status_t pufs_hash_final(pufs_hash_ctx* hash_ctx, pufs_dgst_st* md)
 /**
  * pufs_hash()
  */
-pufs_status_t pufs_hash(pufs_dgst_st* md,
-    const uint8_t* msg,
-    uint32_t msglen,
-    pufs_hash_t hash)
+pufs_status_t pufs_hash(pufs_dgst_st *md, const uint8_t *msg, uint32_t msglen,
+                        pufs_hash_t hash)
 {
     pufs_status_t check;
-    pufs_hash_ctx hash_ctx = { .op = HMAC_AVAILABLE };
+    pufs_hash_ctx hash_ctx = {.op = HMAC_AVAILABLE};
 
     // Call I-U-F model
     if ((check = pufs_hash_init(&hash_ctx, hash)) != SUCCESS)
@@ -609,11 +606,9 @@ pufs_status_t pufs_hash(pufs_dgst_st* md,
 /**
  * _pufs_hmac_init()
  */
-pufs_status_t _pufs_hmac_init(pufs_hmac_ctx* hmac_ctx,
-    pufs_hash_t hash,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+pufs_status_t _pufs_hmac_init(pufs_hmac_ctx *hmac_ctx, pufs_hash_t hash,
+                              pufs_key_type_t keytype, size_t keyaddr,
+                              uint32_t keybits)
 {
     return hmac_ctx_init(HMAC_HMAC, hmac_ctx, hash, keytype, keyaddr, keybits);
 }
@@ -621,23 +616,20 @@ pufs_status_t _pufs_hmac_init(pufs_hmac_ctx* hmac_ctx,
 /**
  * pufs_hmac_update()
  */
-pufs_status_t pufs_hmac_update(pufs_hmac_ctx* hmac_ctx,
-    const uint8_t* msg,
-    uint32_t msglen)
+pufs_status_t pufs_hmac_update(pufs_hmac_ctx *hmac_ctx, const uint8_t *msg,
+                               uint32_t msglen)
 {
     return hmac_ctx_update(HMAC_HMAC, hmac_ctx, msg, msglen);
 }
 
-pufs_status_t pufs_hmac_sg_append(pufs_hmac_ctx* hmac_ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_hmac_sg_append(pufs_hmac_ctx *hmac_ctx,
+                                  pufs_dma_sg_desc_st *descs,
+                                  uint32_t descs_len, bool last)
 {
     return hmac_ctx_sg_append(HMAC_HMAC, hmac_ctx, descs, descs_len, last);
 }
 
-pufs_status_t pufs_hmac_sg_done(pufs_hmac_ctx* hmac_ctx,
-    pufs_dgst_st* md)
+pufs_status_t pufs_hmac_sg_done(pufs_hmac_ctx *hmac_ctx, pufs_dgst_st *md)
 {
     return hmac_ctx_sg_done(hmac_ctx, md);
 }
@@ -645,7 +637,7 @@ pufs_status_t pufs_hmac_sg_done(pufs_hmac_ctx* hmac_ctx,
 /**
  * pufs_hmac_final()
  */
-pufs_status_t pufs_hmac_final(pufs_hmac_ctx* hmac_ctx, pufs_dgst_st* md)
+pufs_status_t pufs_hmac_final(pufs_hmac_ctx *hmac_ctx, pufs_dgst_st *md)
 {
     return hmac_ctx_final(HMAC_HMAC, hmac_ctx, md);
 }
@@ -653,21 +645,16 @@ pufs_status_t pufs_hmac_final(pufs_hmac_ctx* hmac_ctx, pufs_dgst_st* md)
 /**
  * _pufs_hmac()
  */
-pufs_status_t _pufs_hmac(pufs_dgst_st* md,
-    const uint8_t* msg,
-    uint32_t msglen,
-    pufs_hash_t hash,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+pufs_status_t _pufs_hmac(pufs_dgst_st *md, const uint8_t *msg, uint32_t msglen,
+                         pufs_hash_t hash, pufs_key_type_t keytype,
+                         size_t keyaddr, uint32_t keybits)
 {
     pufs_status_t check;
-    pufs_hmac_ctx hmac_ctx = { .op = HMAC_AVAILABLE };
+    pufs_hmac_ctx hmac_ctx = {.op = HMAC_AVAILABLE};
 
     // Call I-U-F model
-    if ((check = _pufs_hmac_init(&hmac_ctx, hash,
-             keytype, keyaddr, keybits))
-        != SUCCESS)
+    if ((check = _pufs_hmac_init(&hmac_ctx, hash, keytype, keyaddr, keybits)) !=
+        SUCCESS)
         return check;
     if ((check = pufs_hmac_update(&hmac_ctx, msg, msglen)) != SUCCESS)
         return check;

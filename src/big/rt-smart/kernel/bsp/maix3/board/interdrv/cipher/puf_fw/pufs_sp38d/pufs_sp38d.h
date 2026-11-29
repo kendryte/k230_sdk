@@ -23,44 +23,45 @@
 #define __PUFS_SP38D_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #include "pufs_common.h"
 #include "pufs_dma.h"
 #include "pufs_ka.h"
 
-/*****************************************************************************
- * Type definitions
- ****************************************************************************/
-typedef struct pufs_sp38d_context pufs_sp38d_ctx;
+    /*****************************************************************************
+     * Type definitions
+     ****************************************************************************/
+    typedef struct pufs_sp38d_context pufs_sp38d_ctx;
 
-typedef enum {
-    GCM_AAD,
-    GCM_PLAINTEXT,
-} pufs_gcm_input_data_t;
+    typedef enum {
+        GCM_AAD,
+        GCM_PLAINTEXT,
+    } pufs_gcm_input_data_t;
 
-/*****************************************************************************
- * API functions
- ****************************************************************************/
-/**
- * @brief Initialize sp38d module
- *
- * @param[in] sp38d_offset  sp38d offset of memory map
- */
-void pufs_sp38d_module_init(uint32_t sp38d_offset);
-/**
- * @brief Obtain a pointer to SP38D internal context
- *
- * @return A pointer to SP38D internal context, or NULL if error
- */
-pufs_sp38d_ctx* pufs_sp38d_ctx_new(void);
-/**
- * @brief Free a pointer to SP38D internal context
- *
- * @param[in] sp38d_ctx  A pointer to SP38D context.
- */
-void pufs_sp38d_ctx_free(pufs_sp38d_ctx* sp38d_ctx);
+    /*****************************************************************************
+     * API functions
+     ****************************************************************************/
+    /**
+     * @brief Initialize sp38d module
+     *
+     * @param[in] sp38d_offset  sp38d offset of memory map
+     */
+    void pufs_sp38d_module_init(uint32_t sp38d_offset);
+    /**
+     * @brief Obtain a pointer to SP38D internal context
+     *
+     * @return A pointer to SP38D internal context, or NULL if error
+     */
+    pufs_sp38d_ctx *pufs_sp38d_ctx_new(void);
+    /**
+     * @brief Free a pointer to SP38D internal context
+     *
+     * @param[in] sp38d_ctx  A pointer to SP38D context.
+     */
+    void pufs_sp38d_ctx_free(pufs_sp38d_ctx *sp38d_ctx);
 /**
  * @brief Initialize GCM encryptor
  *
@@ -77,83 +78,81 @@ void pufs_sp38d_ctx_free(pufs_sp38d_ctx* sp38d_ctx);
  *       element, or a memory address according to the \em keytype setting.
  * @warning Set \ref PUFKEY or \ref SHARESEC as \em keytype is not allowed.
  */
-#define pufs_enc_gcm_init(sp38d_ctx, cipher, keytype, keyaddr, keybits, iv, ivlen)\
-    _pufs_enc_gcm_init(sp38d_ctx, cipher, keytype, (size_t)keyaddr, keybits, iv, ivlen)
-/**
- * @brief GCM encryptor initializer with keyaddr type casting
- *
- * @warning DO NOT call this function directly. Use pufs_enc_gcm_init() instead.
- */
-pufs_status_t _pufs_enc_gcm_init(pufs_sp38d_ctx* sp38d_ctx,
-                                 pufs_cipher_t cipher,
-                                 pufs_key_type_t keytype,
-                                 size_t keyaddr,
-                                 uint32_t keybits,
-                                 const uint8_t* iv,
-                                 uint32_t ivlen);
-/**
- * @brief Input data into GCM encryptor
- *
- * @param[in]  sp38d_ctx  SP38D context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[in]  in         Input data.
- * @param[in]  inlen      Input data length in bytes.
- * @return                SUCCESS on success, otherwise an error code.
- *
- * @note Input data may be either AAD or plaintext. Set \a out to NULL when
- *       input AAD. Complete AAD data must be passed first before the plaintext.
- */
-pufs_status_t pufs_enc_gcm_update(pufs_sp38d_ctx* sp38d_ctx,
-                                  uint8_t* out,
-                                  uint32_t* outlen,
-                                  const uint8_t* in,
-                                  uint32_t inlen);
-/**
- * @brief Input SGDMA descriptors into GCM encryptor
- *
- * @param[in]  sp38d_ctx  SP38D context.
- * @param[in]  data_type  The input data type of descriptors.
- * @param[in]  descs      SGDMA descriptors.
- * @param[in]  descs_len  The length of SGDMA descriptor array.
- * @param[in]  last       set true if there is no more incoming descriptors.
- * @return                SUCCESS on success, otherwise an error code.
- *
- * @note Input data may be either AAD or plaintext.
- *       Complete AAD data must be passed first before the plaintext.
- *       The data length of each descriptor should be 16 * N bytes except the last one.
- *       For example, the length of descriptor could be 32 + 32 + 7.
- *       However, 5 + 5 + 5 is not allowed.
- */
-pufs_status_t pufs_enc_gcm_sg_append(pufs_sp38d_ctx *sp38d_ctx,
-                                     pufs_gcm_input_data_t data_type,
-                                     pufs_dma_sg_desc_st *descs,
-                                     uint32_t descs_len,
-                                     bool last);
-/**
- * @brief In SGDMA mode, finalize GCM encryptor
- *
- * @param[in]  sp38d_ctx  SP38D context.
- * @param[out] tag        Output Tag.
- * @param[in]  taglen     Specified output tag length in bytes.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_enc_gcm_sg_done(pufs_sp38d_ctx *sp38d_ctx, uint8_t *tag, uint32_t taglen);
-/**
- * @brief Finalize GCM encryptor
- *
- * @param[in]  sp38d_ctx  SP38D context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[out] tag        Output tag.
- * @param[in]  taglen     Specified output tag length in bytes.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_enc_gcm_final(pufs_sp38d_ctx* sp38d_ctx,
-                                 uint8_t* out,
-                                 uint32_t* outlen,
-                                 uint8_t* tag,
-                                 uint32_t taglen);
+#define pufs_enc_gcm_init(sp38d_ctx, cipher, keytype, keyaddr, keybits, iv,    \
+                          ivlen)                                               \
+    _pufs_enc_gcm_init(sp38d_ctx, cipher, keytype, (size_t)keyaddr, keybits,   \
+                       iv, ivlen)
+    /**
+     * @brief GCM encryptor initializer with keyaddr type casting
+     *
+     * @warning DO NOT call this function directly. Use pufs_enc_gcm_init()
+     * instead.
+     */
+    pufs_status_t _pufs_enc_gcm_init(pufs_sp38d_ctx *sp38d_ctx,
+                                     pufs_cipher_t cipher,
+                                     pufs_key_type_t keytype, size_t keyaddr,
+                                     uint32_t keybits, const uint8_t *iv,
+                                     uint32_t ivlen);
+    /**
+     * @brief Input data into GCM encryptor
+     *
+     * @param[in]  sp38d_ctx  SP38D context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[in]  in         Input data.
+     * @param[in]  inlen      Input data length in bytes.
+     * @return                SUCCESS on success, otherwise an error code.
+     *
+     * @note Input data may be either AAD or plaintext. Set \a out to NULL when
+     *       input AAD. Complete AAD data must be passed first before the
+     * plaintext.
+     */
+    pufs_status_t pufs_enc_gcm_update(pufs_sp38d_ctx *sp38d_ctx, uint8_t *out,
+                                      uint32_t *outlen, const uint8_t *in,
+                                      uint32_t inlen);
+    /**
+     * @brief Input SGDMA descriptors into GCM encryptor
+     *
+     * @param[in]  sp38d_ctx  SP38D context.
+     * @param[in]  data_type  The input data type of descriptors.
+     * @param[in]  descs      SGDMA descriptors.
+     * @param[in]  descs_len  The length of SGDMA descriptor array.
+     * @param[in]  last       set true if there is no more incoming descriptors.
+     * @return                SUCCESS on success, otherwise an error code.
+     *
+     * @note Input data may be either AAD or plaintext.
+     *       Complete AAD data must be passed first before the plaintext.
+     *       The data length of each descriptor should be 16 * N bytes except
+     * the last one. For example, the length of descriptor could be 32 + 32 + 7.
+     *       However, 5 + 5 + 5 is not allowed.
+     */
+    pufs_status_t pufs_enc_gcm_sg_append(pufs_sp38d_ctx *sp38d_ctx,
+                                         pufs_gcm_input_data_t data_type,
+                                         pufs_dma_sg_desc_st *descs,
+                                         uint32_t descs_len, bool last);
+    /**
+     * @brief In SGDMA mode, finalize GCM encryptor
+     *
+     * @param[in]  sp38d_ctx  SP38D context.
+     * @param[out] tag        Output Tag.
+     * @param[in]  taglen     Specified output tag length in bytes.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_enc_gcm_sg_done(pufs_sp38d_ctx *sp38d_ctx, uint8_t *tag,
+                                       uint32_t taglen);
+    /**
+     * @brief Finalize GCM encryptor
+     *
+     * @param[in]  sp38d_ctx  SP38D context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[out] tag        Output tag.
+     * @param[in]  taglen     Specified output tag length in bytes.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_enc_gcm_final(pufs_sp38d_ctx *sp38d_ctx, uint8_t *out,
+                                     uint32_t *outlen, uint8_t *tag,
+                                     uint32_t taglen);
 /**
  * @brief Encryption using GCM mode.
  *
@@ -177,29 +176,22 @@ pufs_status_t pufs_enc_gcm_final(pufs_sp38d_ctx* sp38d_ctx,
  *       element, or a memory address according to the \em keytype setting.
  * @warning Set \ref PUFKEY or \ref SHARESEC as \em keytype is not allowed.
  */
-#define pufs_enc_gcm(out, outlen, in, inlen, cipher, keytype, keyaddr, keybits,\
-                     iv, ivlen, aad, aadlen, tag, taglen)\
-    _pufs_enc_gcm(out, outlen, in, inlen, cipher, keytype, (size_t)keyaddr,\
+#define pufs_enc_gcm(out, outlen, in, inlen, cipher, keytype, keyaddr,         \
+                     keybits, iv, ivlen, aad, aadlen, tag, taglen)             \
+    _pufs_enc_gcm(out, outlen, in, inlen, cipher, keytype, (size_t)keyaddr,    \
                   keybits, iv, ivlen, aad, aadlen, tag, taglen)
-/**
- * @brief Encryption using GCM mode with keyaddr type casting.
- *
- * @warning DO NOT call this function directly. Use pufs_enc_gcm() instead.
- */
-pufs_status_t _pufs_enc_gcm(uint8_t* out,
-                            uint32_t* outlen,
-                            const uint8_t* in,
-                            uint32_t inlen,
-                            pufs_cipher_t cipher,
-                            pufs_key_type_t keytype,
-                            size_t keyaddr,
-                            uint32_t keybits,
-                            const uint8_t* iv,
-                            uint32_t ivlen,
-                            const uint8_t* aad,
-                            uint32_t aadlen,
-                            uint8_t* tag,
-                            uint32_t taglen);
+    /**
+     * @brief Encryption using GCM mode with keyaddr type casting.
+     *
+     * @warning DO NOT call this function directly. Use pufs_enc_gcm() instead.
+     */
+    pufs_status_t _pufs_enc_gcm(uint8_t *out, uint32_t *outlen,
+                                const uint8_t *in, uint32_t inlen,
+                                pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                size_t keyaddr, uint32_t keybits,
+                                const uint8_t *iv, uint32_t ivlen,
+                                const uint8_t *aad, uint32_t aadlen,
+                                uint8_t *tag, uint32_t taglen);
 /**
  * @brief Initialize GCM decryptor
  *
@@ -216,98 +208,94 @@ pufs_status_t _pufs_enc_gcm(uint8_t* out,
  *       element, or a memory address according to the \em keytype setting.
  * @warning Set \ref PUFKEY or \ref SHARESEC as \em keytype is not allowed.
  */
-#define pufs_dec_gcm_init(sp38d_ctx, cipher, keytype, keyaddr, keybits, iv, ivlen)\
-    _pufs_dec_gcm_init(sp38d_ctx, cipher, keytype, (size_t)keyaddr, keybits, iv, ivlen)
-/**
- * @brief GCM decryptor initializer with keyaddr type casting
- *
- * @warning DO NOT call this function directly. Use pufs_dec_gcm_init() instead.
- */
-pufs_status_t _pufs_dec_gcm_init(pufs_sp38d_ctx* sp38d_ctx,
-                                 pufs_cipher_t cipher,
-                                 pufs_key_type_t keytype,
-                                 size_t keyaddr,
-                                 uint32_t keybits,
-                                 const uint8_t* iv,
-                                 uint32_t ivlen);
-/**
- * @brief Input data into GCM decryptor
- *
- * @param[in]  sp38d_ctx  SP38D context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[in]  in         Input data.
- * @param[in]  inlen      Input data length in bytes.
- * @return                SUCCESS on success, otherwise an error code.
- *
- * @note Input data may be either AAD or plaintext. Set \a out to NULL when
- *       input AAD. Complete AAD data must be passed first before the plaintext.
- */
-pufs_status_t pufs_dec_gcm_update(pufs_sp38d_ctx* sp38d_ctx,
-                                  uint8_t* out,
-                                  uint32_t* outlen,
-                                  const uint8_t* in,
-                                  uint32_t inlen);
-/**
- * @brief Input SGDMA descriptors into GCM decryptor
- *
- * @param[in]  sp38d_ctx  SP38D context.
- * @param[in]  data_type  The input data type of descriptors.
- * @param[in]  descs      SGDMA descriptors.
- * @param[in]  descs_len  The length of SGDMA descriptor array.
- * @param[in]  last       set true if there is no more incoming descriptors.
- * @return                SUCCESS on success, otherwise an error code.
- *
- * @note Input data may be either AAD or plaintext.
- *       Complete AAD data must be passed first before the plaintext.
- *       The data length of each descriptor should be 16 * N bytes except the last one.
- *       For example, the length of descriptor could be 32 + 32 + 7.
- *       However, 5 + 5 + 5 is not allowed.
- */
-pufs_status_t pufs_dec_gcm_sg_append(pufs_sp38d_ctx* sp38d_ctx,
-                                     pufs_gcm_input_data_t data_type,
-                                     pufs_dma_sg_desc_st *descs,
-                                     uint32_t descs_len,
-                                     bool last);
-/**
- * @brief In SGDMA mode, finalize GCM decryptor
- *
- * @param[in]  sp38d_ctx  SP38D context.
- * @param[out] tag        Input tag.
- * @param[in]  taglen     Specified input tag length in bytes.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_dec_gcm_sg_done(pufs_sp38d_ctx *sp38d_ctx, const uint8_t *tag, uint32_t taglen);
-/**
- * @brief Finalize GCM decryptor with tag output
- *
- * @param[in]  sp38d_ctx  SP38D context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[out] tag        Output tag.
- * @param[in]  taglen     Specified input tag length in bytes.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_dec_gcm_final_tag(pufs_sp38d_ctx* sp38d_ctx,
-                                     uint8_t* out,
-                                     uint32_t* outlen,
-                                     uint8_t* tag,
+#define pufs_dec_gcm_init(sp38d_ctx, cipher, keytype, keyaddr, keybits, iv,    \
+                          ivlen)                                               \
+    _pufs_dec_gcm_init(sp38d_ctx, cipher, keytype, (size_t)keyaddr, keybits,   \
+                       iv, ivlen)
+    /**
+     * @brief GCM decryptor initializer with keyaddr type casting
+     *
+     * @warning DO NOT call this function directly. Use pufs_dec_gcm_init()
+     * instead.
+     */
+    pufs_status_t _pufs_dec_gcm_init(pufs_sp38d_ctx *sp38d_ctx,
+                                     pufs_cipher_t cipher,
+                                     pufs_key_type_t keytype, size_t keyaddr,
+                                     uint32_t keybits, const uint8_t *iv,
+                                     uint32_t ivlen);
+    /**
+     * @brief Input data into GCM decryptor
+     *
+     * @param[in]  sp38d_ctx  SP38D context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[in]  in         Input data.
+     * @param[in]  inlen      Input data length in bytes.
+     * @return                SUCCESS on success, otherwise an error code.
+     *
+     * @note Input data may be either AAD or plaintext. Set \a out to NULL when
+     *       input AAD. Complete AAD data must be passed first before the
+     * plaintext.
+     */
+    pufs_status_t pufs_dec_gcm_update(pufs_sp38d_ctx *sp38d_ctx, uint8_t *out,
+                                      uint32_t *outlen, const uint8_t *in,
+                                      uint32_t inlen);
+    /**
+     * @brief Input SGDMA descriptors into GCM decryptor
+     *
+     * @param[in]  sp38d_ctx  SP38D context.
+     * @param[in]  data_type  The input data type of descriptors.
+     * @param[in]  descs      SGDMA descriptors.
+     * @param[in]  descs_len  The length of SGDMA descriptor array.
+     * @param[in]  last       set true if there is no more incoming descriptors.
+     * @return                SUCCESS on success, otherwise an error code.
+     *
+     * @note Input data may be either AAD or plaintext.
+     *       Complete AAD data must be passed first before the plaintext.
+     *       The data length of each descriptor should be 16 * N bytes except
+     * the last one. For example, the length of descriptor could be 32 + 32 + 7.
+     *       However, 5 + 5 + 5 is not allowed.
+     */
+    pufs_status_t pufs_dec_gcm_sg_append(pufs_sp38d_ctx *sp38d_ctx,
+                                         pufs_gcm_input_data_t data_type,
+                                         pufs_dma_sg_desc_st *descs,
+                                         uint32_t descs_len, bool last);
+    /**
+     * @brief In SGDMA mode, finalize GCM decryptor
+     *
+     * @param[in]  sp38d_ctx  SP38D context.
+     * @param[out] tag        Input tag.
+     * @param[in]  taglen     Specified input tag length in bytes.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_dec_gcm_sg_done(pufs_sp38d_ctx *sp38d_ctx,
+                                       const uint8_t *tag, uint32_t taglen);
+    /**
+     * @brief Finalize GCM decryptor with tag output
+     *
+     * @param[in]  sp38d_ctx  SP38D context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[out] tag        Output tag.
+     * @param[in]  taglen     Specified input tag length in bytes.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_dec_gcm_final_tag(pufs_sp38d_ctx *sp38d_ctx,
+                                         uint8_t *out, uint32_t *outlen,
+                                         uint8_t *tag, uint32_t taglen);
+    /**
+     * @brief Finalize GCM decryptor
+     *
+     * @param[in]  sp38d_ctx  SP38D context.
+     * @param[out] out        Output data.
+     * @param[out] outlen     Output data length in bytes.
+     * @param[in]  tag        Input tag.
+     * @param[in]  taglen     Specified input tag length in bytes.
+     * @return                SUCCESS on success, otherwise an error code.
+     */
+    pufs_status_t pufs_dec_gcm_final(pufs_sp38d_ctx *sp38d_ctx, uint8_t *out,
+                                     uint32_t *outlen, const uint8_t *tag,
                                      uint32_t taglen);
-/**
- * @brief Finalize GCM decryptor
- *
- * @param[in]  sp38d_ctx  SP38D context.
- * @param[out] out        Output data.
- * @param[out] outlen     Output data length in bytes.
- * @param[in]  tag        Input tag.
- * @param[in]  taglen     Specified input tag length in bytes.
- * @return                SUCCESS on success, otherwise an error code.
- */
-pufs_status_t pufs_dec_gcm_final(pufs_sp38d_ctx* sp38d_ctx,
-                                 uint8_t* out,
-                                 uint32_t* outlen,
-                                 const uint8_t* tag,
-                                 uint32_t taglen);
 /**
  * @brief Decryption using GCM mode.
  *
@@ -331,29 +319,22 @@ pufs_status_t pufs_dec_gcm_final(pufs_sp38d_ctx* sp38d_ctx,
  *       element, or a memory address according to the \em keytype setting.
  * @warning Set \ref PUFKEY or \ref SHARESEC as \em keytype is not allowed.
  */
-#define pufs_dec_gcm(out, outlen, in, inlen, cipher, keytype, keyaddr, keybits,\
-                     iv, ivlen, aad, aadlen, tag, taglen)\
-    _pufs_dec_gcm(out, outlen, in, inlen, cipher, keytype, (size_t)keyaddr,\
+#define pufs_dec_gcm(out, outlen, in, inlen, cipher, keytype, keyaddr,         \
+                     keybits, iv, ivlen, aad, aadlen, tag, taglen)             \
+    _pufs_dec_gcm(out, outlen, in, inlen, cipher, keytype, (size_t)keyaddr,    \
                   keybits, iv, ivlen, aad, aadlen, tag, taglen)
-/**
- * @brief Decryption using GCM mode with keyaddr type casting.
- *
- * @warning DO NOT call this function directly. Use pufs_dec_gcm() instead.
- */
-pufs_status_t _pufs_dec_gcm(uint8_t* out,
-                            uint32_t* outlen,
-                            const uint8_t* in,
-                            uint32_t inlen,
-                            pufs_cipher_t cipher,
-                            pufs_key_type_t keytype,
-                            size_t keyaddr,
-                            uint32_t keybits,
-                            const uint8_t* iv,
-                            int ivlen,
-                            const uint8_t* aad,
-                            int aadlen,
-                            const uint8_t* tag,
-                            int taglen);
+    /**
+     * @brief Decryption using GCM mode with keyaddr type casting.
+     *
+     * @warning DO NOT call this function directly. Use pufs_dec_gcm() instead.
+     */
+    pufs_status_t _pufs_dec_gcm(uint8_t *out, uint32_t *outlen,
+                                const uint8_t *in, uint32_t inlen,
+                                pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                size_t keyaddr, uint32_t keybits,
+                                const uint8_t *iv, int ivlen,
+                                const uint8_t *aad, int aadlen,
+                                const uint8_t *tag, int taglen);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

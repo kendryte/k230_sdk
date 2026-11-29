@@ -19,17 +19,17 @@
  * IF ANY, THAT YOU HAVE PAID DIRECTLY TO PUFSECURITY FOR THIS SOFTWARE.
  */
 
+#include "pufs_crypto_internal.h"
+#include "pufs_dma_internal.h"
+#include "pufs_internal.h"
+#include "pufs_ka_internal.h"
+#include "pufs_sp38c_internal.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <limits.h>
-#include "pufs_internal.h"
-#include "pufs_crypto_internal.h"
-#include "pufs_ka_internal.h"
-#include "pufs_dma_internal.h"
-#include "pufs_sp38c_internal.h"
 
-struct pufs_sp38c_regs* sp38c_regs = NULL;
+struct pufs_sp38c_regs *sp38c_regs = NULL;
 
 /*****************************************************************************
  * Static variables
@@ -39,7 +39,8 @@ struct pufs_sp38c_regs* sp38c_regs = NULL;
  * Static functions
  ****************************************************************************/
 
-static pufs_status_t sp38c_get_config(uint32_t* cfg, pufs_sp38c_ctx* ctx, bool cbcmac, bool reg_in, bool reg_out)
+static pufs_status_t sp38c_get_config(uint32_t *cfg, pufs_sp38c_ctx *ctx,
+                                      bool cbcmac, bool reg_in, bool reg_out)
 {
     uint32_t val32;
     switch (ctx->cipher) {
@@ -82,8 +83,8 @@ static pufs_status_t sp38c_get_config(uint32_t* cfg, pufs_sp38c_ctx* ctx, bool c
     return SUCCESS;
 }
 
-static void sp38c_dec_change_sgdma_descriptors(pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len)
+static void sp38c_dec_change_sgdma_descriptors(pufs_dma_sg_desc_st *descs,
+                                               uint32_t descs_len)
 {
     for (uint32_t i = 0; i < descs_len; i++) {
         descs[i].write_addr = descs[i].read_addr;
@@ -91,7 +92,7 @@ static void sp38c_dec_change_sgdma_descriptors(pufs_dma_sg_desc_st* descs,
     }
 }
 
-static void clear_ctx_buffer(pufs_sp38c_ctx* ctx)
+static void clear_ctx_buffer(pufs_sp38c_ctx *ctx)
 {
     memset(ctx->buff, 0x0, BC_BLOCK_SIZE);
     ctx->buflen = 0x0;
@@ -100,24 +101,18 @@ static void clear_ctx_buffer(pufs_sp38c_ctx* ctx)
 /**
  * @brief setup key configuration.
  */
-static void sp38c_setup_key(pufs_sp38c_ctx* ctx)
+static void sp38c_setup_key(pufs_sp38c_ctx *ctx)
 {
     if (ctx->keytype == SWKEY)
         crypto_write_sw_key(ctx->key, SW_KEY_MAXLEN);
 
-    dma_write_key_config_0(ctx->keytype,
-        ALGO_TYPE_CCM,
-        ctx->keybits,
-        get_key_slot_idx(ctx->keytype, ctx->keyslot));
+    dma_write_key_config_0(ctx->keytype, ALGO_TYPE_CCM, ctx->keybits,
+                           get_key_slot_idx(ctx->keytype, ctx->keyslot));
 }
 
-static pufs_status_t _sp38c_ctx_update(pufs_sp38c_ctx* ctx,
-    uint8_t* dgst,
-    uint8_t* iv,
-    const uint8_t* in,
-    uint32_t inlen,
-    bool last,
-    uint8_t* out)
+static pufs_status_t _sp38c_ctx_update(pufs_sp38c_ctx *ctx, uint8_t *dgst,
+                                       uint8_t *iv, const uint8_t *in,
+                                       uint32_t inlen, bool last, uint8_t *out)
 {
     pufs_status_t check;
     uint32_t val32;
@@ -131,10 +126,12 @@ static pufs_status_t _sp38c_ctx_update(pufs_sp38c_ctx* ctx,
 
     if (cbcmac) {
         start = ctx->cbcmac_start ? true : false;
-        crypto_write_dgst(dgst, BC_BLOCK_SIZE); // the expected length of dgst is a block
+        crypto_write_dgst(
+            dgst, BC_BLOCK_SIZE); // the expected length of dgst is a block
     } else {
         start = ctx->ctr_start ? true : false;
-        crypto_write_iv(iv, BC_BLOCK_SIZE); // the expected length of iv is a block
+        crypto_write_iv(iv,
+                        BC_BLOCK_SIZE); // the expected length of iv is a block
         if (ctx->currentlen == ULLONG_MAX)
             sp38c_regs->block_num = 0;
         else
@@ -143,7 +140,8 @@ static pufs_status_t _sp38c_ctx_update(pufs_sp38c_ctx* ctx,
 
     dma_write_data_block_config(start ? false : true, last, true, true, 0);
 
-    if ((check = sp38c_get_config(&val32, ctx, cbcmac, false, false)) != SUCCESS)
+    if ((check = sp38c_get_config(&val32, ctx, cbcmac, false, false)) !=
+        SUCCESS)
         return check;
 
     sp38c_regs->cfg = val32;
@@ -183,13 +181,9 @@ static pufs_status_t _sp38c_ctx_update(pufs_sp38c_ctx* ctx,
     return SUCCESS;
 }
 
-static pufs_status_t sp38c_ctx_update(pufs_sp38c_ctx* ctx,
-    uint8_t* dgst,
-    uint8_t* iv,
-    const uint8_t* in,
-    uint32_t inlen,
-    bool last,
-    uint8_t* out)
+static pufs_status_t sp38c_ctx_update(pufs_sp38c_ctx *ctx, uint8_t *dgst,
+                                      uint8_t *iv, const uint8_t *in,
+                                      uint32_t inlen, bool last, uint8_t *out)
 {
     pufs_status_t ret;
     uint32_t len;
@@ -209,10 +203,9 @@ static pufs_status_t sp38c_ctx_update(pufs_sp38c_ctx* ctx,
 /**
  * @brief format the first block B0. See 800-38c: A.2.1 section.
  */
-static pufs_status_t formatting_ctrl_info(pufs_sp38c_ctx* ctx,
-    const uint8_t* nonce,
-    uint32_t noncelen,
-    uint8_t* out)
+static pufs_status_t formatting_ctrl_info(pufs_sp38c_ctx *ctx,
+                                          const uint8_t *nonce,
+                                          uint32_t noncelen, uint8_t *out)
 {
     size_t Q;
 
@@ -242,7 +235,7 @@ static pufs_status_t formatting_ctrl_info(pufs_sp38c_ctx* ctx,
     return SUCCESS;
 }
 
-uint32_t pufs_ccm_formatting_aad_header(uint8_t* buf, uint64_t aadlen)
+uint32_t pufs_ccm_formatting_aad_header(uint8_t *buf, uint64_t aadlen)
 {
     // 0 < a < 2^16 - 2^8
     if (aadlen < 0xff00) {
@@ -255,7 +248,7 @@ uint32_t pufs_ccm_formatting_aad_header(uint8_t* buf, uint64_t aadlen)
         buf[0] = 0xff;
         buf[1] = 0xff;
 
-        uint8_t* start = (uint8_t*)((uint64_t*)&aadlen);
+        uint8_t *start = (uint8_t *)((uint64_t *)&aadlen);
         for (size_t i = 0; i < 8; i++)
             buf[9 - i] = *(start + i);
 
@@ -272,11 +265,11 @@ uint32_t pufs_ccm_formatting_aad_header(uint8_t* buf, uint64_t aadlen)
 }
 
 /**
- * @brief format the first block (B1) for Associated Data. See 800-38c: A.2.2 section.
+ * @brief format the first block (B1) for Associated Data. See 800-38c: A.2.2
+ * section.
  */
-static uint32_t formatting_aad(pufs_sp38c_ctx* ctx,
-    const uint8_t* in,
-    uint32_t inlen)
+static uint32_t formatting_aad(pufs_sp38c_ctx *ctx, const uint8_t *in,
+                               uint32_t inlen)
 {
     uint32_t pos = 0, len = 0;
     memset(ctx->buff, 0x0, BC_BLOCK_SIZE);
@@ -295,16 +288,16 @@ static uint32_t formatting_aad(pufs_sp38c_ctx* ctx,
 /**
  * @brief Y0 = CIPHK(B0). See 6.1 Generation-Encryption Process
  */
-static pufs_status_t initialize_cbcmac(pufs_sp38c_ctx* ctx,
-    const uint8_t* nonce,
-    uint32_t noncelen)
+static pufs_status_t initialize_cbcmac(pufs_sp38c_ctx *ctx,
+                                       const uint8_t *nonce, uint32_t noncelen)
 {
     // B0
     if (formatting_ctrl_info(ctx, nonce, noncelen, ctx->buff) != SUCCESS)
         return E_FIRMWARE;
 
     memset(ctx->cbcmac, 0x0, BC_BLOCK_SIZE);
-    if (sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff, BC_BLOCK_SIZE, false, ctx->cbcmac) != SUCCESS)
+    if (sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff, BC_BLOCK_SIZE,
+                         false, ctx->cbcmac) != SUCCESS)
         return E_FIRMWARE;
 
     clear_ctx_buffer(ctx);
@@ -312,11 +305,11 @@ static pufs_status_t initialize_cbcmac(pufs_sp38c_ctx* ctx,
 }
 
 /**
- * @brief initialize the value of counter block. See A.3 Formatting of the Counter Blocks.
+ * @brief initialize the value of counter block. See A.3 Formatting of the
+ * Counter Blocks.
  */
-static void initialize_counter(pufs_sp38c_ctx* ctx,
-    const uint8_t* nonce,
-    uint32_t noncelen)
+static void initialize_counter(pufs_sp38c_ctx *ctx, const uint8_t *nonce,
+                               uint32_t noncelen)
 {
     memset(ctx->ctri, 0x0, BC_BLOCK_SIZE);
     ctx->ctri[0] |= ctx->qlen - 1;
@@ -324,9 +317,8 @@ static void initialize_counter(pufs_sp38c_ctx* ctx,
 }
 
 static pufs_status_t check_sp38c_crypto(pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits)
+                                        pufs_key_type_t keytype, size_t keyaddr,
+                                        uint32_t keybits)
 {
     pufs_status_t check;
 
@@ -336,30 +328,28 @@ static pufs_status_t check_sp38c_crypto(pufs_cipher_t cipher,
     if ((check = crypto_check_ccm_algo(cipher, keybits)) != SUCCESS)
         return check;
 
-    if ((keytype != SWKEY) && ((check = keyslot_check(true, keytype, (uint32_t)keyaddr, keybits)) != SUCCESS))
+    if ((keytype != SWKEY) &&
+        ((check = keyslot_check(true, keytype, (uint32_t)keyaddr, keybits)) !=
+         SUCCESS))
         return check;
 
     return SUCCESS;
 }
 
-static pufs_status_t sp38c_ctx_init(pufs_sp38c_ctx* ctx,
-    pufs_cipher_t cipher,
-    bool encrypt,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* nonce,
-    uint32_t noncelen,
-    uint64_t aadlen,
-    uint64_t inlen,
-    uint32_t taglen)
+static pufs_status_t sp38c_ctx_init(pufs_sp38c_ctx *ctx, pufs_cipher_t cipher,
+                                    bool encrypt, pufs_key_type_t keytype,
+                                    size_t keyaddr, uint32_t keybits,
+                                    const uint8_t *nonce, uint32_t noncelen,
+                                    uint64_t aadlen, uint64_t inlen,
+                                    uint32_t taglen)
 {
     pufs_status_t ret;
 
     if (ctx->op != SP38C_AVAILABLE)
         return E_BUSY;
 
-    if ((ret = check_sp38c_crypto(cipher, keytype, keyaddr, keybits)) != SUCCESS)
+    if ((ret = check_sp38c_crypto(cipher, keytype, keyaddr, keybits)) !=
+        SUCCESS)
         return ret;
 
     ctx->cipher = cipher;
@@ -379,7 +369,7 @@ static pufs_status_t sp38c_ctx_init(pufs_sp38c_ctx* ctx,
 
     memset(ctx->key, 0x0, SW_KEY_MAXLEN);
     if (keytype == SWKEY)
-        memcpy(ctx->key, (const void*)keyaddr, b2B(keybits));
+        memcpy(ctx->key, (const void *)keyaddr, b2B(keybits));
     else
         ctx->keyslot = (uint32_t)keyaddr;
 
@@ -393,18 +383,22 @@ static pufs_status_t sp38c_ctx_init(pufs_sp38c_ctx* ctx,
     return SUCCESS;
 }
 
-static size_t fill_incomplete_block(pufs_sp38c_ctx* ctx, const uint8_t* start_offset, uint32_t inlen)
+static size_t fill_incomplete_block(pufs_sp38c_ctx *ctx,
+                                    const uint8_t *start_offset, uint32_t inlen)
 {
     size_t len = 0;
     if (ctx->buflen < BC_BLOCK_SIZE) {
-        len = (BC_BLOCK_SIZE - ctx->buflen) < inlen ? BC_BLOCK_SIZE - ctx->buflen : inlen;
+        len = (BC_BLOCK_SIZE - ctx->buflen) < inlen
+                  ? BC_BLOCK_SIZE - ctx->buflen
+                  : inlen;
         memcpy(ctx->buff + ctx->buflen, start_offset, len);
         ctx->buflen += len;
     }
     return len;
 }
 
-static size_t cut_blocks(pufs_sp38c_ctx* ctx, const uint8_t* start_offset, uint32_t inlen)
+static size_t cut_blocks(pufs_sp38c_ctx *ctx, const uint8_t *start_offset,
+                         uint32_t inlen)
 {
     size_t blocks = inlen / BC_BLOCK_SIZE;
     size_t last_block = inlen % BC_BLOCK_SIZE;
@@ -418,7 +412,7 @@ static size_t cut_blocks(pufs_sp38c_ctx* ctx, const uint8_t* start_offset, uint3
     return blocks;
 }
 
-static void sp38c_set_crypto_io_ctx(pufs_sp38c_ctx* ctx)
+static void sp38c_set_crypto_io_ctx(pufs_sp38c_ctx *ctx)
 {
     if (ctx->crypto_io_ctx != NULL)
         return;
@@ -432,18 +426,18 @@ static void sp38c_set_crypto_io_ctx(pufs_sp38c_ctx* ctx)
     crypto_io_write_dgst(ctx->crypto_io_ctx, ctx->cbcmac, DGST_INT_STATE_LEN);
 }
 
-static pufs_status_t sp38c_ctx_sg_append_data(pufs_sp38c_ctx* ctx,
-    pufs_ccm_data_t data_type,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    uint32_t cfg,
-    bool ctr,
-    bool last)
+static pufs_status_t sp38c_ctx_sg_append_data(pufs_sp38c_ctx *ctx,
+                                              pufs_ccm_data_t data_type,
+                                              pufs_dma_sg_desc_st *descs,
+                                              uint32_t descs_len, uint32_t cfg,
+                                              bool ctr, bool last)
 {
     uint32_t block_num;
-    pufs_dma_sg_internal_desc_st* desc;
-    pufs_dma_dsc_attr_st* attr;
-    pufs_dma_sg_desc_opts_st opts = { .offset = 0x0, .done_interrupt = false, .done_pause = false };
+    pufs_dma_sg_internal_desc_st *desc;
+    pufs_dma_dsc_attr_st *attr;
+    pufs_dma_sg_desc_opts_st opts = {.offset = 0x0,
+                                     .done_interrupt = false,
+                                     .done_pause = false};
 
     for (uint32_t index = 0; index < descs_len; index++) {
         desc = dma_sg_new_data_descriptor();
@@ -462,11 +456,13 @@ static pufs_status_t sp38c_ctx_sg_append_data(pufs_sp38c_ctx* ctx,
         else
             opts.tail = false;
 
-        dma_sg_desc_write_addr(desc, descs[index].write_addr, descs[index].read_addr, descs[index].length);
+        dma_sg_desc_write_addr(desc, descs[index].write_addr,
+                               descs[index].read_addr, descs[index].length);
         dma_sg_desc_write_dsc_config(desc, attr, &opts);
-        dma_sg_desc_write_key_config(desc, ctx->keytype,
-            ALGO_TYPE_CCM, ctx->keybits,
-            get_key_slot_idx(ctx->keytype, ctx->keyslot));
+        dma_sg_desc_write_key_config(desc, ctx->keytype, ALGO_TYPE_CCM,
+                                     ctx->keybits,
+                                     get_key_slot_idx(ctx->keytype,
+                                                      ctx->keyslot));
 
         block_num = !ctr ? 0 : 1 + (ctx->currentlen / BC_BLOCK_SIZE);
 
@@ -484,13 +480,12 @@ static pufs_status_t sp38c_ctx_sg_append_data(pufs_sp38c_ctx* ctx,
     return SUCCESS;
 }
 
-static uintptr_t sp38c_request_phybuf(pufs_sp38c_ctx* ctx,
-    uint32_t size,
-    uintptr_t writeback_addr)
+static uintptr_t sp38c_request_phybuf(pufs_sp38c_ctx *ctx, uint32_t size,
+                                      uintptr_t writeback_addr)
 {
-    sp38c_phybuf_record_st* ret;
+    sp38c_phybuf_record_st *ret;
 
-    ret = (sp38c_phybuf_record_st*)calloc(1, sizeof(sp38c_phybuf_record_st));
+    ret = (sp38c_phybuf_record_st *)calloc(1, sizeof(sp38c_phybuf_record_st));
     if (!ret)
         return 0;
 
@@ -519,12 +514,12 @@ static uintptr_t sp38c_request_phybuf(pufs_sp38c_ctx* ctx,
  *        Data does NOT fit into a block will be reallocated and assigned a
  *        separate descriptor.
  */
-static pufs_dma_sg_desc_st* sp38c_format_descs(pufs_sp38c_ctx* ctx,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t* descs_len)
+static pufs_dma_sg_desc_st *sp38c_format_descs(pufs_sp38c_ctx *ctx,
+                                               pufs_dma_sg_desc_st *descs,
+                                               uint32_t *descs_len)
 {
     uint32_t add_count = 0, unalign_len = 0, align_len = 0;
-    pufs_dma_sg_desc_st* ret;
+    pufs_dma_sg_desc_st *ret;
 
     // Count the number of descriptors containing non-block-aligned data
     for (uint32_t index = 0; index < *descs_len; index++) {
@@ -561,11 +556,14 @@ static pufs_dma_sg_desc_st* sp38c_format_descs(pufs_sp38c_ctx* ctx,
         ret[ridx].write_addr = sp38c_request_phybuf(ctx, BC_BLOCK_SIZE, 0);
         if (!ret[ridx].write_addr)
             return NULL;
-        memcpy((void*)VIRT_ADDR(ret[ridx].write_addr), (void*)DMA_RBUF_VIRT_ADDR(descs[idx].write_addr + align_len),
-            unalign_len);
+        memcpy((void *)VIRT_ADDR(ret[ridx].write_addr),
+               (void *)DMA_RBUF_VIRT_ADDR(descs[idx].write_addr + align_len),
+               unalign_len);
 
         if (descs[idx].read_addr != 0x0) {
-            ret[ridx].read_addr = sp38c_request_phybuf(ctx, BC_BLOCK_SIZE, descs[idx].read_addr + align_len);
+            ret[ridx].read_addr =
+                sp38c_request_phybuf(ctx, BC_BLOCK_SIZE,
+                                     descs[idx].read_addr + align_len);
             if (!ret[ridx].read_addr)
                 return NULL;
         } else {
@@ -581,16 +579,15 @@ static pufs_dma_sg_desc_st* sp38c_format_descs(pufs_sp38c_ctx* ctx,
     return ret;
 }
 
-static pufs_status_t sp38c_ctx_sg_append(pufs_sp38c_ctx* ctx,
-    pufs_ccm_data_t data_type,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+static pufs_status_t sp38c_ctx_sg_append(pufs_sp38c_ctx *ctx,
+                                         pufs_ccm_data_t data_type,
+                                         pufs_dma_sg_desc_st *descs,
+                                         uint32_t descs_len, bool last)
 {
     uint32_t cfg;
     pufs_status_t check;
-    pufs_dma_sg_desc_st* formatted_descs;
-    pufs_dma_sg_internal_desc_st* desc;
+    pufs_dma_sg_desc_st *formatted_descs;
+    pufs_dma_sg_internal_desc_st *desc;
 
     formatted_descs = sp38c_format_descs(ctx, descs, &descs_len);
     if (formatted_descs == NULL)
@@ -601,21 +598,28 @@ static pufs_status_t sp38c_ctx_sg_append(pufs_sp38c_ctx* ctx,
     desc = dma_sg_new_read_ctx_descriptor((uintptr_t)ctx->crypto_io_ctx);
     dma_sg_desc_append_to_list(desc);
 
-    if ((check = sp38c_get_config(&cfg, ctx, data_type == CCM_AAD, false, false)) != SUCCESS)
+    if ((check = sp38c_get_config(&cfg, ctx, data_type == CCM_AAD, false,
+                                  false)) != SUCCESS)
         return check;
 
-    // sp38c_ctx_sg_append_data(ctx, data_type, descs, descs_len, cfg, data_type == CCM_PLAINTEXT ? true : false, last);
-    sp38c_ctx_sg_append_data(ctx, data_type, formatted_descs, descs_len, cfg, data_type == CCM_PLAINTEXT ? true : false, last);
+    // sp38c_ctx_sg_append_data(ctx, data_type, descs, descs_len, cfg, data_type
+    // == CCM_PLAINTEXT ? true : false, last);
+    sp38c_ctx_sg_append_data(ctx, data_type, formatted_descs, descs_len, cfg,
+                             data_type == CCM_PLAINTEXT ? true : false, last);
 
     if (data_type == CCM_PLAINTEXT) {
-        // if (!ctx->encrypt) sp38c_dec_change_sgdma_descriptors(descs, descs_len);
+        // if (!ctx->encrypt) sp38c_dec_change_sgdma_descriptors(descs,
+        // descs_len);
         if (!ctx->encrypt)
             sp38c_dec_change_sgdma_descriptors(formatted_descs, descs_len);
-        if ((check = sp38c_get_config(&cfg, ctx, true, false, false)) != SUCCESS)
+        if ((check = sp38c_get_config(&cfg, ctx, true, false, false)) !=
+            SUCCESS)
             return check;
 
-        // sp38c_ctx_sg_append_data(ctx, data_type, descs, descs_len, cfg, true, last);
-        sp38c_ctx_sg_append_data(ctx, data_type, formatted_descs, descs_len, cfg, true, last);
+        // sp38c_ctx_sg_append_data(ctx, data_type, descs, descs_len, cfg, true,
+        // last);
+        sp38c_ctx_sg_append_data(ctx, data_type, formatted_descs, descs_len,
+                                 cfg, true, last);
     }
 
     desc = dma_sg_new_write_ctx_descriptor((uintptr_t)ctx->crypto_io_ctx);
@@ -627,9 +631,8 @@ static pufs_status_t sp38c_ctx_sg_append(pufs_sp38c_ctx* ctx,
     return SUCCESS;
 }
 
-static pufs_status_t pufs_ccm_aad_update(pufs_sp38c_ctx* ctx,
-    const uint8_t* in,
-    uint32_t inlen)
+static pufs_status_t pufs_ccm_aad_update(pufs_sp38c_ctx *ctx, const uint8_t *in,
+                                         uint32_t inlen)
 {
     pufs_status_t status;
     size_t len = 0;
@@ -647,18 +650,24 @@ static pufs_status_t pufs_ccm_aad_update(pufs_sp38c_ctx* ctx,
             offset = fill_incomplete_block(ctx, in, inlen);
             ctx->aadlen -= offset;
         }
-        // Fill B1 block in next iteration if ther are other aad data and B1 is not full.
+        // Fill B1 block in next iteration if ther are other aad data and B1 is
+        // not full.
         if (ctx->buflen != BC_BLOCK_SIZE && ctx->aadlen > 0)
             return SUCCESS;
 
-        if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff, BC_BLOCK_SIZE, false, ctx->cbcmac)) != SUCCESS)
+        if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff,
+                                       BC_BLOCK_SIZE, false, ctx->cbcmac)) !=
+            SUCCESS)
             return status;
         clear_ctx_buffer(ctx);
         break;
     case SP38C_AAD:
         if (ctx->buflen > 0) {
             offset = fill_incomplete_block(ctx, in, inlen);
-            if (ctx->buflen == BC_BLOCK_SIZE && (status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff, BC_BLOCK_SIZE, false, ctx->cbcmac)) != SUCCESS)
+            if (ctx->buflen == BC_BLOCK_SIZE &&
+                (status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff,
+                                           BC_BLOCK_SIZE, false,
+                                           ctx->cbcmac)) != SUCCESS)
                 return status;
         }
         break;
@@ -676,19 +685,22 @@ static pufs_status_t pufs_ccm_aad_update(pufs_sp38c_ctx* ctx,
 
     blocks = cut_blocks(ctx, in + offset, len);
     if (blocks) {
-        if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, in + offset, blocks * BC_BLOCK_SIZE, false, ctx->cbcmac)) != SUCCESS)
+        if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, in + offset,
+                                       blocks * BC_BLOCK_SIZE, false,
+                                       ctx->cbcmac)) != SUCCESS)
             return status;
     }
     ctx->stage = SP38C_AAD;
     return SUCCESS;
 }
 
-static pufs_status_t pufs_ccm_aad_final(pufs_sp38c_ctx* ctx)
+static pufs_status_t pufs_ccm_aad_final(pufs_sp38c_ctx *ctx)
 {
     if (!ctx->buflen)
         return SUCCESS;
 
-    pufs_status_t status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff, BC_BLOCK_SIZE, false, ctx->cbcmac);
+    pufs_status_t status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff,
+                                            BC_BLOCK_SIZE, false, ctx->cbcmac);
     if (status != SUCCESS)
         return status;
 
@@ -697,11 +709,9 @@ static pufs_status_t pufs_ccm_aad_final(pufs_sp38c_ctx* ctx)
     return SUCCESS;
 }
 
-static pufs_status_t pufs_ccm_text_update(pufs_sp38c_ctx* ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+static pufs_status_t pufs_ccm_text_update(pufs_sp38c_ctx *ctx, uint8_t *out,
+                                          uint32_t *outlen, const uint8_t *in,
+                                          uint32_t inlen)
 {
     pufs_status_t status;
     size_t len = 0;
@@ -721,14 +731,19 @@ static pufs_status_t pufs_ccm_text_update(pufs_sp38c_ctx* ctx,
         // fill the previous incompleted block
         if (ctx->buflen > 0) {
             offset = fill_incomplete_block(ctx, in, inlen);
-            // update the block if the buff is full and there are other incoming data.
-            // if the buff is full and there is no more data, the block will be updated at final step.
+            // update the block if the buff is full and there are other incoming
+            // data. if the buff is full and there is no more data, the block
+            // will be updated at final step.
             if (inlen - offset > 0 && ctx->buflen >= BC_BLOCK_SIZE) {
-                if ((status = sp38c_ctx_update(ctx, NULL, ctx->ctri, ctx->buff, BC_BLOCK_SIZE, false, out)) != SUCCESS)
+                if ((status = sp38c_ctx_update(ctx, NULL, ctx->ctri, ctx->buff,
+                                               BC_BLOCK_SIZE, false, out)) !=
+                    SUCCESS)
                     return status;
 
-                uint8_t* cbcmac_src = ctx->encrypt ? ctx->buff : out;
-                if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, cbcmac_src, BC_BLOCK_SIZE, false, ctx->cbcmac)) != SUCCESS)
+                uint8_t *cbcmac_src = ctx->encrypt ? ctx->buff : out;
+                if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL,
+                                               cbcmac_src, BC_BLOCK_SIZE, false,
+                                               ctx->cbcmac)) != SUCCESS)
                     return status;
 
                 clear_ctx_buffer(ctx);
@@ -753,11 +768,16 @@ static pufs_status_t pufs_ccm_text_update(pufs_sp38c_ctx* ctx,
     if (blocks) {
         bool last = (ctx->buflen == 0) ? true : false;
         out = previous_updated ? out + BC_BLOCK_SIZE : out;
-        if ((status = sp38c_ctx_update(ctx, NULL, ctx->ctri, in + offset, blocks * BC_BLOCK_SIZE, last, out)) != SUCCESS)
+        if ((status = sp38c_ctx_update(ctx, NULL, ctx->ctri, in + offset,
+                                       blocks * BC_BLOCK_SIZE, last, out)) !=
+            SUCCESS)
             return status;
 
-        uint8_t* cbcmac_src = ctx->encrypt ? (uint8_t*)in + offset : out + offset;
-        if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, cbcmac_src, blocks * BC_BLOCK_SIZE, last, ctx->cbcmac)) != SUCCESS)
+        uint8_t *cbcmac_src =
+            ctx->encrypt ? (uint8_t *)in + offset : out + offset;
+        if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, cbcmac_src,
+                                       blocks * BC_BLOCK_SIZE, last,
+                                       ctx->cbcmac)) != SUCCESS)
             return status;
 
         ctx->currentlen += blocks * BC_BLOCK_SIZE;
@@ -770,20 +790,22 @@ static pufs_status_t pufs_ccm_text_update(pufs_sp38c_ctx* ctx,
     return SUCCESS;
 }
 
-static pufs_status_t pufs_ccm_text_final(pufs_sp38c_ctx* ctx,
-    uint8_t* out,
-    uint32_t* outlen)
+static pufs_status_t pufs_ccm_text_final(pufs_sp38c_ctx *ctx, uint8_t *out,
+                                         uint32_t *outlen)
 {
     pufs_status_t status;
     if (ctx->buflen > 0) {
-        if ((status = sp38c_ctx_update(ctx, NULL, ctx->ctri, ctx->buff, ctx->buflen, true, out)) != SUCCESS)
+        if ((status = sp38c_ctx_update(ctx, NULL, ctx->ctri, ctx->buff,
+                                       ctx->buflen, true, out)) != SUCCESS)
             return status;
 
         if (!ctx->encrypt) {
             memset(ctx->buff, 0x0, BC_BLOCK_SIZE);
             memcpy(ctx->buff, out, ctx->buflen);
         }
-        if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff, BC_BLOCK_SIZE, true, ctx->cbcmac)) != SUCCESS)
+        if ((status = sp38c_ctx_update(ctx, ctx->cbcmac, NULL, ctx->buff,
+                                       BC_BLOCK_SIZE, true, ctx->cbcmac)) !=
+            SUCCESS)
             return status;
 
         ctx->currentlen += ctx->buflen;
@@ -800,23 +822,29 @@ static pufs_status_t pufs_ccm_text_final(pufs_sp38c_ctx* ctx,
 void ccm_cfg_print(void)
 {
     for (int i = 0; i < sizeof(struct pufs_sp38c_regs) / 4; i++) {
-        printf("reg[%d] = 0x%x\n", i, *((uint32_t*)sp38c_regs + i));
+        printf("reg[%d] = 0x%x\n", i, *((uint32_t *)sp38c_regs + i));
     }
 }
 void dma_print(void)
 {
-    printf("\nversion=0x%x, interrupt=0x%x, feature=0x%x, status0=0x%x, status1=0x%x, start=0x%x, cfg0=0x%x, cfg1=0x%x, \
+    printf(
+        "\nversion=0x%x, interrupt=0x%x, feature=0x%x, status0=0x%x, status1=0x%x, start=0x%x, cfg0=0x%x, cfg1=0x%x, \
             dsc_cfg_0=0x%x, dsc_cfg_1=0x%x, dsc_cfg_2=0x%x, dsc_cfg_3=0x%x, dsc_cfg_4=0x%x, \
             dsc_cur_0=0x%x, dsc_cur_1=0x%x, dsc_cur_2=0x%x, dsc_cur_3=0x%x, dsc_cur_4=0x%x, \
             key_cfg_0=0x%x, cl_cfg_0=0x%x\n",
-        pufs_dma.regs->version, pufs_dma.regs->interrupt, pufs_dma.regs->feature, pufs_dma.regs->status_0, pufs_dma.regs->status_1,
-        pufs_dma.regs->start, pufs_dma.regs->cfg_0, pufs_dma.regs->cfg_1, pufs_dma.regs->dsc_cfg_0, pufs_dma.regs->dsc_cfg_1,
-        pufs_dma.regs->dsc_cfg_2, pufs_dma.regs->dsc_cfg_3, pufs_dma.regs->dsc_cfg_4, pufs_dma.regs->dsc_cur_0, pufs_dma.regs->dsc_cur_1,
-        pufs_dma.regs->dsc_cur_2, pufs_dma.regs->dsc_cur_3, pufs_dma.regs->dsc_cur_4, pufs_dma.regs->key_cfg_0, pufs_dma.regs->cl_cfg_0);
+        pufs_dma.regs->version, pufs_dma.regs->interrupt,
+        pufs_dma.regs->feature, pufs_dma.regs->status_0,
+        pufs_dma.regs->status_1, pufs_dma.regs->start, pufs_dma.regs->cfg_0,
+        pufs_dma.regs->cfg_1, pufs_dma.regs->dsc_cfg_0,
+        pufs_dma.regs->dsc_cfg_1, pufs_dma.regs->dsc_cfg_2,
+        pufs_dma.regs->dsc_cfg_3, pufs_dma.regs->dsc_cfg_4,
+        pufs_dma.regs->dsc_cur_0, pufs_dma.regs->dsc_cur_1,
+        pufs_dma.regs->dsc_cur_2, pufs_dma.regs->dsc_cur_3,
+        pufs_dma.regs->dsc_cur_4, pufs_dma.regs->key_cfg_0,
+        pufs_dma.regs->cl_cfg_0);
 }
-static pufs_status_t pufs_ccm_tag(pufs_sp38c_ctx* ctx,
-    uint8_t* tag,
-    bool from_reg)
+static pufs_status_t pufs_ccm_tag(pufs_sp38c_ctx *ctx, uint8_t *tag,
+                                  bool from_reg)
 {
     // ccm_cfg_print();
     pufs_status_t check;
@@ -826,7 +854,8 @@ static pufs_status_t pufs_ccm_tag(pufs_sp38c_ctx* ctx,
     crypto_write_dgst(ctx->cbcmac, BC_BLOCK_SIZE);
 
     if (!from_reg)
-        return sp38c_ctx_update(ctx, NULL, ctx->ctri, ctx->cbcmac, ctx->taglen, true, tag);
+        return sp38c_ctx_update(ctx, NULL, ctx->ctri, ctx->cbcmac, ctx->taglen,
+                                true, tag);
 
     crypto_write_iv(ctx->ctri, BC_BLOCK_SIZE);
 
@@ -869,20 +898,21 @@ static pufs_status_t pufs_ccm_tag(pufs_sp38c_ctx* ctx,
     return SUCCESS;
 }
 
-static void sp38c_release_phybuf(pufs_sp38c_ctx* ctx)
+static void sp38c_release_phybuf(pufs_sp38c_ctx *ctx)
 {
     sp38c_phybuf_record_st *cur = ctx->phybuf_list, *tmp;
 
     while (cur != NULL) {
         if (cur->writeback_addr != 0) {
-            memcpy((void*)DMA_RBUF_VIRT_ADDR(cur->writeback_addr), (void*)VIRT_ADDR(cur->buf_addr),
-                cur->size);
+            memcpy((void *)DMA_RBUF_VIRT_ADDR(cur->writeback_addr),
+                   (void *)VIRT_ADDR(cur->buf_addr), cur->size);
         }
 
 #ifdef BAREMETAL
-        free((void*)cur->buf_addr);
+        free((void *)cur->buf_addr);
 #else
-        dma_sg_free_descriptor((pufs_dma_sg_internal_desc_st*)VIRT_ADDR(cur->buf_addr));
+        dma_sg_free_descriptor(
+            (pufs_dma_sg_internal_desc_st *)VIRT_ADDR(cur->buf_addr));
 #endif /* BAREMETAL */
 
         tmp = cur;
@@ -893,7 +923,7 @@ static void sp38c_release_phybuf(pufs_sp38c_ctx* ctx)
     ctx->phybuf_list = NULL;
 }
 
-static pufs_status_t sp38c_ctx_sg_done(pufs_sp38c_ctx* ctx, uint8_t* tag)
+static pufs_status_t sp38c_ctx_sg_done(pufs_sp38c_ctx *ctx, uint8_t *tag)
 {
     pufs_status_t check;
 
@@ -920,15 +950,16 @@ static pufs_status_t sp38c_ctx_sg_done(pufs_sp38c_ctx* ctx, uint8_t* tag)
  */
 void pufs_sp38c_module_init(uintptr_t sp38c_offset)
 {
-    sp38c_regs = (struct pufs_sp38c_regs*)(pufs_context.base_addr + sp38c_offset);
+    sp38c_regs =
+        (struct pufs_sp38c_regs *)(pufs_context.base_addr + sp38c_offset);
     version_check(SP38C_VERSION, sp38c_regs->version);
 }
 /**
  * pufs_sp38c_ctx_new()
  */
-pufs_sp38c_ctx* pufs_sp38c_ctx_new(void)
+pufs_sp38c_ctx *pufs_sp38c_ctx_new(void)
 {
-    pufs_sp38c_ctx* ctx;
+    pufs_sp38c_ctx *ctx;
 
     ctx = malloc(sizeof(pufs_sp38c_ctx));
     if (ctx != NULL) {
@@ -941,7 +972,7 @@ pufs_sp38c_ctx* pufs_sp38c_ctx_new(void)
 /**
  * pufs_sp38c_ctx_free()
  */
-void pufs_sp38c_ctx_free(pufs_sp38c_ctx* ctx)
+void pufs_sp38c_ctx_free(pufs_sp38c_ctx *ctx)
 {
     if (ctx != NULL) {
         memset(ctx, 0, sizeof(pufs_sp38c_ctx));
@@ -952,37 +983,22 @@ void pufs_sp38c_ctx_free(pufs_sp38c_ctx* ctx)
 /**
  * _pufs_enc_ccm_init()
  */
-pufs_status_t _pufs_enc_ccm_init(pufs_sp38c_ctx* sp38c_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* nonce,
-    uint32_t noncelen,
-    uint64_t aadlen,
-    uint64_t inlen,
-    uint32_t taglen)
+pufs_status_t _pufs_enc_ccm_init(pufs_sp38c_ctx *sp38c_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *nonce, uint32_t noncelen,
+                                 uint64_t aadlen, uint64_t inlen,
+                                 uint32_t taglen)
 {
-    return sp38c_ctx_init(sp38c_ctx,
-        cipher,
-        true,
-        keytype,
-        keyaddr,
-        keybits,
-        nonce,
-        noncelen,
-        aadlen,
-        inlen,
-        taglen);
+    return sp38c_ctx_init(sp38c_ctx, cipher, true, keytype, keyaddr, keybits,
+                          nonce, noncelen, aadlen, inlen, taglen);
 }
 /**
  * pufs_enc_ccm_update
  */
-pufs_status_t pufs_enc_ccm_update(pufs_sp38c_ctx* sp38c_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_enc_ccm_update(pufs_sp38c_ctx *sp38c_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
     sp38c_setup_key(sp38c_ctx);
 
@@ -992,25 +1008,22 @@ pufs_status_t pufs_enc_ccm_update(pufs_sp38c_ctx* sp38c_ctx,
         return pufs_ccm_text_update(sp38c_ctx, out, outlen, in, inlen);
 }
 
-pufs_status_t pufs_enc_ccm_sg_append(pufs_sp38c_ctx* sp38c_ctx,
-    pufs_ccm_data_t data_type,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_enc_ccm_sg_append(pufs_sp38c_ctx *sp38c_ctx,
+                                     pufs_ccm_data_t data_type,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
     return sp38c_ctx_sg_append(sp38c_ctx, data_type, descs, descs_len, last);
 }
 
-pufs_status_t pufs_enc_ccm_sg_done(pufs_sp38c_ctx* ctx, uint8_t* tag)
+pufs_status_t pufs_enc_ccm_sg_done(pufs_sp38c_ctx *ctx, uint8_t *tag)
 {
     return sp38c_ctx_sg_done(ctx, tag);
 }
 
-static pufs_status_t ccm_enc_final(pufs_sp38c_ctx* ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    uint8_t* tag,
-    bool from_reg)
+static pufs_status_t ccm_enc_final(pufs_sp38c_ctx *ctx, uint8_t *out,
+                                   uint32_t *outlen, uint8_t *tag,
+                                   bool from_reg)
 {
     pufs_status_t status;
     sp38c_setup_key(ctx);
@@ -1029,39 +1042,32 @@ release:
 /**
  * pufs_enc_ccm_final
  */
-pufs_status_t pufs_enc_ccm_final(pufs_sp38c_ctx* sp38c_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    uint8_t* tag)
+pufs_status_t pufs_enc_ccm_final(pufs_sp38c_ctx *sp38c_ctx, uint8_t *out,
+                                 uint32_t *outlen, uint8_t *tag)
 {
     return ccm_enc_final(sp38c_ctx, out, outlen, tag, false);
 }
 /**
  * _pufs_enc_ccm
  */
-pufs_status_t _pufs_enc_ccm(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* nonce,
-    uint32_t noncelen,
-    const uint8_t* aad,
-    uint32_t aadlen,
-    uint8_t* tag,
-    uint32_t taglen)
+pufs_status_t _pufs_enc_ccm(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *nonce,
+                            uint32_t noncelen, const uint8_t *aad,
+                            uint32_t aadlen, uint8_t *tag, uint32_t taglen)
 {
     pufs_status_t status;
     uint32_t len = 0;
 
-    pufs_sp38c_ctx ctx = { .op = SP38C_AVAILABLE };
-    if ((status = _pufs_enc_ccm_init(&ctx, cipher, keytype, keyaddr, keybits, nonce, noncelen, aadlen, inlen, taglen)) != SUCCESS)
+    pufs_sp38c_ctx ctx = {.op = SP38C_AVAILABLE};
+    if ((status = _pufs_enc_ccm_init(&ctx, cipher, keytype, keyaddr, keybits,
+                                     nonce, noncelen, aadlen, inlen, taglen)) !=
+        SUCCESS)
         return status;
 
-    if ((status = pufs_enc_ccm_update(&ctx, NULL, NULL, aad, aadlen)) != SUCCESS)
+    if ((status = pufs_enc_ccm_update(&ctx, NULL, NULL, aad, aadlen)) !=
+        SUCCESS)
         return status;
 
     if ((status = pufs_enc_ccm_update(&ctx, out, &len, in, inlen)) != SUCCESS)
@@ -1076,37 +1082,22 @@ pufs_status_t _pufs_enc_ccm(uint8_t* out,
 /**
  *
  */
-pufs_status_t _pufs_dec_ccm_init(pufs_sp38c_ctx* sp38c_ctx,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* nonce,
-    uint32_t noncelen,
-    uint64_t aadlen,
-    uint64_t inlen,
-    uint32_t taglen)
+pufs_status_t _pufs_dec_ccm_init(pufs_sp38c_ctx *sp38c_ctx,
+                                 pufs_cipher_t cipher, pufs_key_type_t keytype,
+                                 size_t keyaddr, uint32_t keybits,
+                                 const uint8_t *nonce, uint32_t noncelen,
+                                 uint64_t aadlen, uint64_t inlen,
+                                 uint32_t taglen)
 {
-    return sp38c_ctx_init(sp38c_ctx,
-        cipher,
-        false,
-        keytype,
-        keyaddr,
-        keybits,
-        nonce,
-        noncelen,
-        aadlen,
-        inlen,
-        taglen);
+    return sp38c_ctx_init(sp38c_ctx, cipher, false, keytype, keyaddr, keybits,
+                          nonce, noncelen, aadlen, inlen, taglen);
 }
 /**
  *
  */
-pufs_status_t pufs_dec_ccm_update(pufs_sp38c_ctx* sp38c_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen)
+pufs_status_t pufs_dec_ccm_update(pufs_sp38c_ctx *sp38c_ctx, uint8_t *out,
+                                  uint32_t *outlen, const uint8_t *in,
+                                  uint32_t inlen)
 {
     sp38c_setup_key(sp38c_ctx);
 
@@ -1117,16 +1108,16 @@ pufs_status_t pufs_dec_ccm_update(pufs_sp38c_ctx* sp38c_ctx,
 
     return E_FIRMWARE;
 }
-pufs_status_t pufs_dec_ccm_sg_append(pufs_sp38c_ctx* sp38c_ctx,
-    pufs_ccm_data_t data_type,
-    pufs_dma_sg_desc_st* descs,
-    uint32_t descs_len,
-    bool last)
+pufs_status_t pufs_dec_ccm_sg_append(pufs_sp38c_ctx *sp38c_ctx,
+                                     pufs_ccm_data_t data_type,
+                                     pufs_dma_sg_desc_st *descs,
+                                     uint32_t descs_len, bool last)
 {
     return sp38c_ctx_sg_append(sp38c_ctx, data_type, descs, descs_len, last);
 }
 
-pufs_status_t pufs_dec_ccm_sg_done(pufs_sp38c_ctx* sp38c_ctx, const uint8_t* tag)
+pufs_status_t pufs_dec_ccm_sg_done(pufs_sp38c_ctx *sp38c_ctx,
+                                   const uint8_t *tag)
 {
     pufs_status_t check;
     memset(sp38c_ctx->buff, 0x0, BC_BLOCK_SIZE);
@@ -1140,10 +1131,8 @@ pufs_status_t pufs_dec_ccm_sg_done(pufs_sp38c_ctx* sp38c_ctx, const uint8_t* tag
     return SUCCESS;
 }
 
-pufs_status_t pufs_dec_ccm_final_tag(pufs_sp38c_ctx* sp38c_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    uint8_t* tag)
+pufs_status_t pufs_dec_ccm_final_tag(pufs_sp38c_ctx *sp38c_ctx, uint8_t *out,
+                                     uint32_t *outlen, uint8_t *tag)
 {
     pufs_status_t status;
 
@@ -1163,10 +1152,8 @@ release:
 /**
  *
  */
-pufs_status_t pufs_dec_ccm_final(pufs_sp38c_ctx* sp38c_ctx,
-    uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* tag)
+pufs_status_t pufs_dec_ccm_final(pufs_sp38c_ctx *sp38c_ctx, uint8_t *out,
+                                 uint32_t *outlen, const uint8_t *tag)
 {
     uint8_t ttag[16];
     pufs_status_t status = pufs_dec_ccm_final_tag(sp38c_ctx, out, outlen, ttag);
@@ -1182,29 +1169,24 @@ pufs_status_t pufs_dec_ccm_final(pufs_sp38c_ctx* sp38c_ctx,
 /**
  *
  */
-pufs_status_t _pufs_dec_ccm(uint8_t* out,
-    uint32_t* outlen,
-    const uint8_t* in,
-    uint32_t inlen,
-    pufs_cipher_t cipher,
-    pufs_key_type_t keytype,
-    size_t keyaddr,
-    uint32_t keybits,
-    const uint8_t* nonce,
-    int noncelen,
-    const uint8_t* aad,
-    int aadlen,
-    const uint8_t* tag,
-    int taglen)
+pufs_status_t _pufs_dec_ccm(uint8_t *out, uint32_t *outlen, const uint8_t *in,
+                            uint32_t inlen, pufs_cipher_t cipher,
+                            pufs_key_type_t keytype, size_t keyaddr,
+                            uint32_t keybits, const uint8_t *nonce,
+                            int noncelen, const uint8_t *aad, int aadlen,
+                            const uint8_t *tag, int taglen)
 {
     pufs_status_t status;
     uint32_t len = 0;
 
-    pufs_sp38c_ctx ctx = { .op = SP38C_AVAILABLE };
-    if ((status = _pufs_dec_ccm_init(&ctx, cipher, keytype, keyaddr, keybits, nonce, noncelen, aadlen, inlen, taglen)) != SUCCESS)
+    pufs_sp38c_ctx ctx = {.op = SP38C_AVAILABLE};
+    if ((status = _pufs_dec_ccm_init(&ctx, cipher, keytype, keyaddr, keybits,
+                                     nonce, noncelen, aadlen, inlen, taglen)) !=
+        SUCCESS)
         return status;
 
-    if ((status = pufs_dec_ccm_update(&ctx, NULL, NULL, aad, aadlen)) != SUCCESS)
+    if ((status = pufs_dec_ccm_update(&ctx, NULL, NULL, aad, aadlen)) !=
+        SUCCESS)
         return status;
 
     if ((status = pufs_dec_ccm_update(&ctx, out, &len, in, inlen)) != SUCCESS)

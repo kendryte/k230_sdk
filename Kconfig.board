@@ -58,6 +58,11 @@ config BOARD_K230D_CANMV_BPI
        bool "K230 CANMV(BPI)"
         help
            "CANMV(k230d bpi)";
+
+config BOARD_K230_CANMV_GT6700
+       bool "K230 CANMV(GT6700)"
+        help
+           "CANMV(GT6700)";
 endchoice
 
 

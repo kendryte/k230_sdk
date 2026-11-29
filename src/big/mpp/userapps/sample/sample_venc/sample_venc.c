@@ -143,6 +143,8 @@ static k_u32 intbuf_size=0;
 static k_u32 enc_width=1280;
 static k_u32 enc_height=720;
 
+#define VENC_GET_STREAM_TIMEOUT_MS 100
+
 static inline void CHECK_RET(k_s32 ret, const char *func, const int line)
 {
     if (ret)
@@ -312,6 +314,8 @@ static k_s32 sample_vb_exit(void)
     return ret;
 }
 
+static volatile k_bool g_output_thread_exit = K_FALSE;
+
 static void *output_thread(void *arg)
 {
     k_venc_stream output;
@@ -324,7 +328,7 @@ static void *output_thread(void *arg)
     out_cnt = 0;
     out_frames = 0;
 
-    while (1)
+    while (!g_output_thread_exit)
     {
         k_venc_chn_status status;
 
@@ -337,12 +341,21 @@ static void *output_thread(void *arg)
             output.pack_cnt = 1;
 
         output.pack = malloc(sizeof(k_venc_pack) * output.pack_cnt);
+        if (!output.pack)
+        {
+            printf("%s malloc failed\n", __func__);
+            usleep(10000);
+            continue;
+        }
 
-        ret = kd_mpi_venc_get_stream(info->ch_id, &output, -1);
+        ret = kd_mpi_venc_get_stream(info->ch_id, &output, VENC_GET_STREAM_TIMEOUT_MS);
         CHECK_RET(ret, __func__, __LINE__);
         if(ret)
         {
             free(output.pack);
+            if (g_output_thread_exit)
+                break;
+            usleep(10000);
             continue;
         }
 
@@ -356,10 +369,11 @@ static void *output_thread(void *arg)
 
             k_u8 *pData;
             pData = (k_u8 *)kd_mpi_sys_mmap(output.pack[i].phys_addr, output.pack[i].len);
-            if (output_file)
+            if (pData && output_file)  /* Fixed: Check pData before use */
                 fwrite(pData, 1, output.pack[i].len, output_file);
 
-            kd_mpi_sys_munmap(pData, output.pack[i].len);
+            if (pData)
+                kd_mpi_sys_munmap(pData, output.pack[i].len);
 
             total_len += output.pack[i].len;
         }
@@ -368,11 +382,13 @@ static void *output_thread(void *arg)
         CHECK_RET(ret, __func__, __LINE__);
 
         free(output.pack);
-
     }
 
     if (output_file)
+    {
         fclose(output_file);
+        output_file = NULL;
+    }
     venc_debug("%s>done, ch %d: out_frames %d, size %d bits\n", __func__, info->ch_id, out_frames, total_len * 8);
     return arg;
 }
@@ -503,16 +519,19 @@ k_s32 sample_exit(venc_conf_t *venc_conf)
     int ret = 0;
 
     printf("%s>g_venc_sample_status = %d\n", __FUNCTION__, g_venc_sample_status);
+    g_output_thread_exit = K_TRUE;
     switch (g_venc_sample_status)
     {
     case VENC_SAMPLE_STATUE_RUNING:
     case VENC_SAMPLE_STATUS_BINDED:
         sample_vicap_stop(ch);
         sample_vi_unbind_venc(ch);
+        /* Fall through intentional */
     case VENC_SAMPLE_STATUS_START:
         kd_mpi_venc_stop_chn(ch);
         if (venc_conf->osd_enable)
             kd_mpi_venc_detach_2d(ch);
+        /* Fall through intentional */
     case VENC_SAMPLE_STATUS_INIT:
         kd_mpi_venc_destroy_chn(ch);
         if (venc_conf->osd_enable)
@@ -520,20 +539,28 @@ k_s32 sample_exit(venc_conf_t *venc_conf)
             ret = kd_mpi_vb_release_block(venc_conf->osd_blk_handle);
             CHECK_RET(ret, __func__, __LINE__);
 
+            /* Fixed: Properly track and unmap all allocated regions */
             for (int k = 0; k < venc_conf->osd_conf->osd_region_num; k++)
             {
-                printf("osd_conf->osd_virt_addr[%d][0] 0x%p\n", k, venc_conf->osd_conf->osd_virt_addr[k][0]);
-                ret = kd_mpi_sys_munmap(venc_conf->osd_conf->osd_virt_addr[k][0], OSD_BUF_SIZE);
-                CHECK_RET(ret, __func__, __LINE__);
+                if (venc_conf->osd_conf->osd_virt_addr[k][0] != NULL)
+                {
+                    printf("osd_conf->osd_virt_addr[%d][0] 0x%p\n", k, venc_conf->osd_conf->osd_virt_addr[k][0]);
+                    ret = kd_mpi_sys_munmap(venc_conf->osd_conf->osd_virt_addr[k][0], OSD_BUF_SIZE);
+                    CHECK_RET(ret, __func__, __LINE__);
+                    venc_conf->osd_conf->osd_virt_addr[k][0] = NULL;  /* Clear pointer after unmap */
+                }
             }
         }
         break;
     default:
         break;
     }
-
-    pthread_cancel(venc_conf->output_tid);
-    pthread_join(venc_conf->output_tid, NULL);
+    if (venc_conf->output_tid)
+    {
+        usleep(50000);
+        pthread_join(venc_conf->output_tid, NULL);
+        venc_conf->output_tid = 0;
+    }
 
     venc_debug("kill ch %d thread done! ch_done %d, chnum %d\n", ch, g_venc_conf.ch_done, g_venc_conf.chnum);
 
@@ -541,7 +568,10 @@ k_s32 sample_exit(venc_conf_t *venc_conf)
     CHECK_RET(ret, __func__, __LINE__);
 
     if (output_file)
+    {
         fclose(output_file);
+        output_file = NULL;
+    }
     sample_vb_exit();
 
     g_venc_conf.ch_done = K_TRUE;
@@ -551,12 +581,11 @@ k_s32 sample_exit(venc_conf_t *venc_conf)
 
 static void *exit_app(void *arg)
 {
-    venc_conf_t *venc_conf = (venc_conf_t *)arg;
     while (getchar() != 'q')
     {
         usleep(10000);
     }
-    sample_exit(venc_conf);
+    g_output_thread_exit = K_TRUE;
     return K_SUCCESS;
 }
 
@@ -594,6 +623,8 @@ k_s32 sample_venc_h265(k_vicap_sensor_type sensor_type)
     ret = kd_mpi_venc_create_chn(ch, &attr);
     CHECK_RET(ret, __func__, __LINE__);
     g_venc_sample_status = VENC_SAMPLE_STATUS_INIT;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     if (intbuf_size > 0)
     {
@@ -604,25 +635,36 @@ k_s32 sample_venc_h265(k_vicap_sensor_type sensor_type)
     ret = kd_mpi_venc_start_chn(ch);
     CHECK_RET(ret, __func__, __LINE__);
     g_venc_sample_status = VENC_SAMPLE_STATUS_START;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     sample_vicap_config(ch, width, height, sensor_type);
     sample_vi_bind_venc(ch);
     sample_vicap_start(ch);
     g_venc_sample_status = VENC_SAMPLE_STATUS_BINDED;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     output_info info;
     memset(&info, 0, sizeof(info));
     info.ch_id = ch;
     info.output_frames = output_frames;
 
-    pthread_create(&g_venc_conf.output_tid, NULL, output_thread, &info);
+    ret = pthread_create(&g_venc_conf.output_tid, NULL, output_thread, &info);
+    if (ret != 0)
+    {
+        printf("pthread_create failed: %d\n", ret);
+        return K_FAILED;
+    }
     g_venc_sample_status = VENC_SAMPLE_STATUE_RUNING;
 
     printf("press 'q' to exit application!!\n");
-    while (!g_venc_conf.ch_done)
+    while (!g_venc_conf.ch_done && !g_output_thread_exit)
     {
         usleep(10000);
     }
+    if (!g_venc_conf.ch_done)
+        return sample_exit(&g_venc_conf);
     return K_SUCCESS;
 }
 
@@ -658,6 +700,8 @@ k_s32 sample_venc_jpeg(k_vicap_sensor_type sensor_type)
     ret = kd_mpi_venc_create_chn(ch, &attr);
     CHECK_RET(ret, __func__, __LINE__);
     g_venc_sample_status = VENC_SAMPLE_STATUS_INIT;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     if (intbuf_size > 0)
     {
@@ -668,25 +712,36 @@ k_s32 sample_venc_jpeg(k_vicap_sensor_type sensor_type)
     ret = kd_mpi_venc_start_chn(ch);
     CHECK_RET(ret, __func__, __LINE__);
     g_venc_sample_status = VENC_SAMPLE_STATUS_START;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     sample_vicap_config(ch, width, height, sensor_type);
     sample_vi_bind_venc(ch);
     sample_vicap_start(ch);
     g_venc_sample_status = VENC_SAMPLE_STATUS_BINDED;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     output_info info;
     memset(&info, 0, sizeof(info));
     info.ch_id = ch;
     info.output_frames = output_frames;
 
-    pthread_create(&g_venc_conf.output_tid, NULL, output_thread, &info);
+    ret = pthread_create(&g_venc_conf.output_tid, NULL, output_thread, &info);
+    if (ret != 0)
+    {
+        printf("pthread_create failed: %d\n", ret);
+        return K_FAILED;
+    }
     g_venc_sample_status = VENC_SAMPLE_STATUE_RUNING;
 
     printf("press 'q' to exit application!!\n");
-    while (!g_venc_conf.ch_done)
+    while (!g_venc_conf.ch_done && !g_output_thread_exit)
     {
         usleep(10000);
     }
+    if (!g_venc_conf.ch_done)
+        return sample_exit(&g_venc_conf);
     return K_SUCCESS;
 }
 
@@ -742,6 +797,8 @@ k_s32 sample_venc_osd_h264(k_vicap_sensor_type sensor_type)
     ret = kd_mpi_venc_create_chn(ch, &attr);
     CHECK_RET(ret, __func__, __LINE__);
     g_venc_sample_status = VENC_SAMPLE_STATUS_INIT;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     if (intbuf_size > 0)
     {
@@ -752,6 +809,8 @@ k_s32 sample_venc_osd_h264(k_vicap_sensor_type sensor_type)
     ret = kd_mpi_venc_start_chn(ch);
     CHECK_RET(ret, __func__, __LINE__);
     g_venc_sample_status = VENC_SAMPLE_STATUS_START;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     kd_mpi_venc_attach_2d(ch);
     CHECK_RET(ret, __func__, __LINE__);
@@ -782,20 +841,29 @@ k_s32 sample_venc_osd_h264(k_vicap_sensor_type sensor_type)
     sample_vi_bind_venc(ch);
     sample_vicap_start(ch);
     g_venc_sample_status = VENC_SAMPLE_STATUS_BINDED;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     output_info info;
     memset(&info, 0, sizeof(info));
     info.ch_id = ch;
     info.output_frames = output_frames;
 
-    pthread_create(&g_venc_conf.output_tid, NULL, output_thread, &info);
+    ret = pthread_create(&g_venc_conf.output_tid, NULL, output_thread, &info);
+    if (ret != 0)
+    {
+        printf("pthread_create failed: %d\n", ret);
+        return K_FAILED;
+    }
     g_venc_sample_status = VENC_SAMPLE_STATUE_RUNING;
 
     printf("press 'q' to exit application!!\n");
-    while (!g_venc_conf.ch_done)
+    while (!g_venc_conf.ch_done && !g_output_thread_exit)
     {
         usleep(10000);
     }
+    if (!g_venc_conf.ch_done)
+        return sample_exit(&g_venc_conf);
     return K_SUCCESS;
 }
 
@@ -860,6 +928,8 @@ k_s32 sample_venc_osd_border_h265(k_vicap_sensor_type sensor_type)
     ret = kd_mpi_venc_create_chn(ch, &attr);
     CHECK_RET(ret, __func__, __LINE__);
     g_venc_sample_status = VENC_SAMPLE_STATUS_INIT;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     if (intbuf_size > 0)
     {
@@ -870,6 +940,8 @@ k_s32 sample_venc_osd_border_h265(k_vicap_sensor_type sensor_type)
     ret = kd_mpi_venc_start_chn(ch);
     CHECK_RET(ret, __func__, __LINE__);
     g_venc_sample_status = VENC_SAMPLE_STATUS_START;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     kd_mpi_venc_attach_2d(ch);
     CHECK_RET(ret, __func__, __LINE__);
@@ -910,20 +982,29 @@ k_s32 sample_venc_osd_border_h265(k_vicap_sensor_type sensor_type)
     sample_vi_bind_venc(ch);
     sample_vicap_start(ch);
     g_venc_sample_status = VENC_SAMPLE_STATUS_BINDED;
+    if (g_output_thread_exit)
+        return sample_exit(&g_venc_conf);
 
     output_info info;
     memset(&info, 0, sizeof(info));
     info.ch_id = ch;
     info.output_frames = output_frames;
 
-    pthread_create(&g_venc_conf.output_tid, NULL, output_thread, &info);
+    ret = pthread_create(&g_venc_conf.output_tid, NULL, output_thread, &info);
+    if (ret != 0)
+    {
+        printf("pthread_create failed: %d\n", ret);
+        return K_FAILED;
+    }
     g_venc_sample_status = VENC_SAMPLE_STATUE_RUNING;
 
     printf("press 'q' to exit application!!\n");
-    while (!g_venc_conf.ch_done)
+    while (!g_venc_conf.ch_done && !g_output_thread_exit)
     {
         usleep(10000);
     }
+    if (!g_venc_conf.ch_done)
+        return sample_exit(&g_venc_conf);
     return K_SUCCESS;
 }
 
@@ -994,7 +1075,14 @@ int main(int argc, char *argv[])
     }
 
     memset(&g_venc_conf, 0, sizeof(venc_conf_t));
-    pthread_create(&exit_thread_handle, NULL, exit_app, &g_venc_conf);
+    g_output_thread_exit = K_FALSE;
+    /* Fixed: Check pthread_create return value */
+    ret = pthread_create(&exit_thread_handle, NULL, exit_app, &g_venc_conf);
+    if (ret != 0)
+    {
+        printf("pthread_create for exit_app failed: %d\n", ret);
+        return K_FAILED;
+    }
 
     switch (case_index)
     {
@@ -1030,4 +1118,3 @@ int main(int argc, char *argv[])
 
     return 0;
 }
-

@@ -23,61 +23,55 @@
 #define __PUFS_KDF_INTERNAL_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #include "pufs_kdf.h"
 
-/*****************************************************************************
- * Macros
- ****************************************************************************/
+    /*****************************************************************************
+     * Macros
+     ****************************************************************************/
 
 #define KDF_VERSION 0x484B4400
 
-/*****************************************************************************
- * Variables
- ****************************************************************************/
+    /*****************************************************************************
+     * Variables
+     ****************************************************************************/
 
-extern struct pufs_kdf_regs *kdf_regs;
+    extern struct pufs_kdf_regs *kdf_regs;
 
-/*****************************************************************************
- * Parameter struct for internal functions
- ****************************************************************************/
+    /*****************************************************************************
+     * Parameter struct for internal functions
+     ****************************************************************************/
 
-struct pufs_kdf_cfg_params {
-    pufs_key_type_t   keytype;
-    pufs_ka_slot_t    keyslot;
-    uint32_t          outbits;
-    pufs_prf_family_t prf;
-    pufs_kdf_md_t     method;
-    pufs_hash_t       hash;
-    uint32_t          zbits;
-    bool              feedback;
-    const uint8_t*    iv;
-};
+    struct pufs_kdf_cfg_params {
+        pufs_key_type_t keytype;
+        pufs_ka_slot_t keyslot;
+        uint32_t outbits;
+        pufs_prf_family_t prf;
+        pufs_kdf_md_t method;
+        pufs_hash_t hash;
+        uint32_t zbits;
+        bool feedback;
+        const uint8_t *iv;
+    };
 
-struct pufs_kdf_cnt_params {
-    bool                feedback;
-    uint8_t             length;
-    pufs_kdf_cnt_pos_t  position;
-    uint32_t            order;
-};
+    struct pufs_kdf_cnt_params {
+        bool feedback;
+        uint8_t length;
+        pufs_kdf_cnt_pos_t position;
+        uint32_t order;
+    };
 
+    /*****************************************************************************
+     * Internal Functions
+     ****************************************************************************/
 
-/*****************************************************************************
- * Internal Functions
- ****************************************************************************/
-
-pufs_status_t pufs_sm2kdf(
-    pufs_key_type_t keytype,
-    pufs_ka_slot_t keyslot,
-    uint32_t outbits,
-    pufs_key_type_t ztype,
-    size_t zaddr,
-    uint32_t zbits,
-    const uint8_t* info,
-    uint32_t infolen,
-    uint8_t *out);
+    pufs_status_t pufs_sm2kdf(pufs_key_type_t keytype, pufs_ka_slot_t keyslot,
+                              uint32_t outbits, pufs_key_type_t ztype,
+                              size_t zaddr, uint32_t zbits, const uint8_t *info,
+                              uint32_t infolen, uint8_t *out);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

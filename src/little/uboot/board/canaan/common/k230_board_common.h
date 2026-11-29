@@ -122,4 +122,5 @@ int k230_img_load_boot_sys(en_boot_sys_t sys);
 int k230_img_boot_sys_bin(firmware_head_s * fhBUff);
 extern sysctl_boot_mode_e g_bootmod;
 int k230_gpio(char opt, int pin, char *value);
+void enter_to_usb_burn_mode(void);
 #endif

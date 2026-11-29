@@ -75,7 +75,7 @@ void harts_early_init(void)
     /*enable mtimer clk*/
     writel(0x1, (volatile void __iomem *)0x91108020);//CPU0
     writel(0x1, (volatile void __iomem *)0x91108030);//CPU1
-    // enable stc0 
+    // enable stc0
     writel(0x69, (volatile void __iomem *)0x91108000);
 
     record_boot_time_info_to_sram("et");
@@ -165,6 +165,8 @@ int do_reset(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 	printf("reboot system\n");
 	#ifndef CONFIG_SPL_BUILD
 	writel(0x10001, (void*)SYSCTL_BOOT_BASE_ADDR+0x60);
-	#endif 
+	#else
+	enter_to_usb_burn_mode();
+	#endif
 	while(1);
 }

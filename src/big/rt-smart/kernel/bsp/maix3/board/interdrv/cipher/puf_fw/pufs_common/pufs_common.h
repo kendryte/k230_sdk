@@ -23,13 +23,14 @@
 #define __PUFS_COMMON_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-#include <stdint.h>
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <inttypes.h>
+#include <stdint.h>
 
 #define BAREMETAL
 #define DMADIRECT
@@ -64,48 +65,48 @@ extern "C" {
  * @remark See pufs_rand() as an example.
  */
 #define __NARGS(_0, _1, _2, _3, ...) _3
-#define _NARGS(...) __NARGS(__VA_ARGS__, 2, 1, 0)
-#define __EXP_DEF_2(a, b, c) a, b
-#define __EXP_DEF_1(a, b) a, b
-#define __EXP_DEF(N, ...) __EXP_DEF_ ## N (__VA_ARGS__)
-#define _EXP_DEF(N, ...) __EXP_DEF(N, __VA_ARGS__)
-#define DEF_ARG(...) _EXP_DEF(_NARGS(__VA_ARGS__), __VA_ARGS__)
+#define _NARGS(...)                  __NARGS(__VA_ARGS__, 2, 1, 0)
+#define __EXP_DEF_2(a, b, c)         a, b
+#define __EXP_DEF_1(a, b)            a, b
+#define __EXP_DEF(N, ...)            __EXP_DEF_##N(__VA_ARGS__)
+#define _EXP_DEF(N, ...)             __EXP_DEF(N, __VA_ARGS__)
+#define DEF_ARG(...)                 _EXP_DEF(_NARGS(__VA_ARGS__), __VA_ARGS__)
 /**
  * @brief Block size in bytes of block cipher algorithms
  */
 #define BC_BLOCK_SIZE 16
 
-/*****************************************************************************
- * Enumerations
- ****************************************************************************/
-/**
- * @brief Status code
- */
-typedef enum {
-    SUCCESS,     ///< Success.
-    E_ALIGN,     ///< Address alignment mismatch.
-    E_OVERFLOW,  ///< Space overflow.
-    E_UNDERFLOW, ///< Size too small.
-    E_INVALID,   ///< Invalid argument.
-    E_BUSY,      ///< Resource is occupied.
-    E_UNAVAIL,   ///< Resource is unavailable.
-    E_FIRMWARE,  ///< Firmware error.
-    E_VERFAIL,   ///< Invalid public key or digital signature.
-    E_ECMPROG,   ///< Invalid ECC microprogram.
-    E_DENY,      ///< Access denied.
-    E_UNSUPPORT, ///< Not support.
-    E_INFINITY,  ///< Point at infinity.
-    E_ERROR,     ///< Unspecific error.
-} pufs_status_t;
-/**
- * @brief Block cipher algorithm.
- */
-typedef enum {
-    AES,        ///< AES
-    SM4,        ///< SM4
-    CHACHA,     ///< CHACHA
-    N_CIPHER_T, // keep in the last one
-} pufs_cipher_t;
+    /*****************************************************************************
+     * Enumerations
+     ****************************************************************************/
+    /**
+     * @brief Status code
+     */
+    typedef enum {
+        SUCCESS,     ///< Success.
+        E_ALIGN,     ///< Address alignment mismatch.
+        E_OVERFLOW,  ///< Space overflow.
+        E_UNDERFLOW, ///< Size too small.
+        E_INVALID,   ///< Invalid argument.
+        E_BUSY,      ///< Resource is occupied.
+        E_UNAVAIL,   ///< Resource is unavailable.
+        E_FIRMWARE,  ///< Firmware error.
+        E_VERFAIL,   ///< Invalid public key or digital signature.
+        E_ECMPROG,   ///< Invalid ECC microprogram.
+        E_DENY,      ///< Access denied.
+        E_UNSUPPORT, ///< Not support.
+        E_INFINITY,  ///< Point at infinity.
+        E_ERROR,     ///< Unspecific error.
+    } pufs_status_t;
+    /**
+     * @brief Block cipher algorithm.
+     */
+    typedef enum {
+        AES,        ///< AES
+        SM4,        ///< SM4
+        CHACHA,     ///< CHACHA
+        N_CIPHER_T, // keep in the last one
+    } pufs_cipher_t;
 
 /*****************************************************************************
  * Structures
@@ -116,37 +117,37 @@ typedef enum {
 #ifndef DLEN_MAX
 #define DLEN_MAX 64
 #endif
-/**
- * @brief Message digest structure.
- */
-typedef struct {
-    uint32_t dlen;                ///< Current message digest length in bytes.
-    uint8_t dgst[DLEN_MAX]; ///< Message digest.
-} pufs_dgst_st;
+    /**
+     * @brief Message digest structure.
+     */
+    typedef struct {
+        uint32_t dlen;          ///< Current message digest length in bytes.
+        uint8_t dgst[DLEN_MAX]; ///< Message digest.
+    } pufs_dgst_st;
 
-/*****************************************************************************
- * API functions
- ****************************************************************************/
+    /*****************************************************************************
+     * API functions
+     ****************************************************************************/
 
-/**
- * @brief Initialize PUFs module
- *
- * @param[in] base_addr  base address of PUFs memory map
- * @param[in] size  total size of PUFs memory map
- */
-void pufs_module_init(uintptr_t base_addr, size_t size);
+    /**
+     * @brief Initialize PUFs module
+     *
+     * @param[in] base_addr  base address of PUFs memory map
+     * @param[in] size  total size of PUFs memory map
+     */
+    void pufs_module_init(uintptr_t base_addr, size_t size);
 
-/**
- * @brief Release PUFs module
- *
- */
-void pufs_release(void);
+    /**
+     * @brief Release PUFs module
+     *
+     */
+    void pufs_release(void);
 
-/**
- * @brief Return status message
- *
- */
-char *pufs_strstatus(pufs_status_t status);
+    /**
+     * @brief Return status message
+     *
+     */
+    char *pufs_strstatus(pufs_status_t status);
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

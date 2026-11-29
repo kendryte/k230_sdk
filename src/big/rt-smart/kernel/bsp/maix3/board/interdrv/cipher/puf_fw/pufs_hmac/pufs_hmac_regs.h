@@ -23,31 +23,33 @@
 #define __PUFS_HMAC_REGS_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-//----------------------REGISTER SIZES--------------------------------------//
+    //----------------------REGISTER
+    //SIZES--------------------------------------//
 
-#define HMAC_SW_KEY_MAXLEN      64
+#define HMAC_SW_KEY_MAXLEN 64
 
-//----------------------REGISTER STRUCT-------------------------------------//
+    //----------------------REGISTER
+    //STRUCT-------------------------------------//
 
-struct pufs_hmac_regs
-{
-    volatile uint32_t version;
-    volatile uint32_t interrupt;
-    volatile uint32_t feature;
-    uint32_t _pad1;
-    volatile uint32_t status;
-    uint32_t _pad2;
-    volatile uint32_t cfg;
-    uint32_t _pad3;
-    volatile uint32_t plen;
-    uint32_t _pad4[3];
-    volatile uint32_t alen;
-    uint32_t _pad5[3];
-    volatile uint8_t  sw_key[HMAC_SW_KEY_MAXLEN];
-};
+    struct pufs_hmac_regs {
+        volatile uint32_t version;
+        volatile uint32_t interrupt;
+        volatile uint32_t feature;
+        uint32_t _pad1;
+        volatile uint32_t status;
+        uint32_t _pad2;
+        volatile uint32_t cfg;
+        uint32_t _pad3;
+        volatile uint32_t plen;
+        uint32_t _pad4[3];
+        volatile uint32_t alen;
+        uint32_t _pad5[3];
+        volatile uint8_t sw_key[HMAC_SW_KEY_MAXLEN];
+    };
 
 //----------------------REGISTER BIT MASKS----------------------------------//
 #define HMAC_HASH_INTRPT_INTRPT_ST_MASK 0x00000001

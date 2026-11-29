@@ -1,0 +1,7 @@
+config BR2_PACKAGE_PUFS_TEST
+	bool "pufs test"
+	help
+	  k230 pufs demo for test
+
+
+

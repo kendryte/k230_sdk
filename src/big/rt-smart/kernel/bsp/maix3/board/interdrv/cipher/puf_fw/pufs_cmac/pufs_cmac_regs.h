@@ -23,28 +23,29 @@
 #define __PUFS_CMAC_REGS_H__
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
-//----------------------REGISTER STRUCT-------------------------------------//
+    //----------------------REGISTER
+    //STRUCT-------------------------------------//
 
-struct pufs_cmac_regs
-{
-    volatile uint32_t version;
-    volatile uint32_t interrupt;
-    volatile uint32_t feature;
-    uint32_t _pad1;
-    volatile uint32_t status;
-    uint32_t _pad2;
-    volatile uint32_t cfg;
-};
+    struct pufs_cmac_regs {
+        volatile uint32_t version;
+        volatile uint32_t interrupt;
+        volatile uint32_t feature;
+        uint32_t _pad1;
+        volatile uint32_t status;
+        uint32_t _pad2;
+        volatile uint32_t cfg;
+    };
 
 //----------------------REGISTER BIT MASKS----------------------------------//
-#define CMAC_INTRPT_INTRPT_ST_MASK      0x00000001
-#define CMAC_INTRPT_INTRPT_EN_MASK      0x00010000
-#define CMAC_STATUS_BUSY_MASK           0x00000001
-#define CMAC_STATUS_RESP_MASK           0xfffffffe
-#define CMAC_CONFIG_BC_TYPE_MASK        0x00000003
+#define CMAC_INTRPT_INTRPT_ST_MASK 0x00000001
+#define CMAC_INTRPT_INTRPT_EN_MASK 0x00010000
+#define CMAC_STATUS_BUSY_MASK      0x00000001
+#define CMAC_STATUS_RESP_MASK      0xfffffffe
+#define CMAC_CONFIG_BC_TYPE_MASK   0x00000003
 
 #ifdef __cplusplus
 } // closing brace for extern "C"

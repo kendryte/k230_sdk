@@ -31,6 +31,7 @@
 
 #include <stdlib.h>
 #include <iostream>
+#include <cstring>
 #include "basic.h"
 #include <stdexcept>
 #include <limits>
@@ -357,12 +358,9 @@ double vsInvert( VSMatrix *_src, VSMatrix *_dst, int method )
         }
         if( !result )
         {
-            (*dst).cols = 0;
-            (*dst).rows = 0;
-            (*dst).data = NULL;
-            for(size_t i=0; i<n*n*esz; i++)
+            if( dst && (*dst).data )
             {
-                ((uchar*)((*dst).data))[i] = 0;
+                memset((*dst).data, 0, n*n*esz);
             }
         }
         return result;
@@ -383,7 +381,7 @@ double vsInvert( VSMatrix *_src, VSMatrix *_dst, int method )
            }else
            {
                double* src1 = (double*)buf;
-               src1[i*n+j] = ((float*)((*src).data))[i*n+j];
+               src1[i*n+j] = ((double*)((*src).data))[i*n+j];
            }
        }
    }
@@ -402,10 +400,9 @@ double vsInvert( VSMatrix *_src, VSMatrix *_dst, int method )
 
     if( !result )
     {
-        //dst = Scalar(0);
-        for(int i=0; i<n*n*elem_size; i++)
+        if( dst && (*dst).data )
         {
-            ((uchar*)((*dst).data))[i] = 0;
+            memset((*dst).data, 0, n*n*elem_size);
         }
     }
 

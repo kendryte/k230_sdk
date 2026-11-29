@@ -67,6 +67,22 @@ int request_lock(int num)
 }
 EXPORT_SYMBOL(request_lock);
 
+int release_lock(int num)
+{
+    if (num < 0 || num > HARDLOCK_MAX)
+        return -1;
+
+    if (hardlock->used[num])
+    {
+        hardlock->used[num] = 0;
+        return 0;
+    }
+
+    pr_err("release hardlock failed, hardlock-%d is not used\n", num);
+    return -1;
+}
+EXPORT_SYMBOL(release_lock);
+
 static int canaan_hardlock_probe(struct platform_device *pdev)
 {
     struct resource *reg;
