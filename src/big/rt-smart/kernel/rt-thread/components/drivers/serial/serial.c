@@ -37,6 +37,11 @@
 #ifdef RT_USING_POSIX
 #include <dfs_posix.h>
 #include <dfs_poll.h>
+#if defined(RT_USING_LWP) && defined(RT_USING_USERSPACE)
+#include <errno.h>
+#include <lwp.h>
+#include <lwp_user_mm.h>
+#endif
 
 /* it's possible the 'getc/putc' is defined by stdio.h in gcc/newlib. */
 #ifdef getc
@@ -113,6 +118,79 @@ static int serial_fops_ioctl(struct dfs_fd *fd, int cmd, void *args)
     rt_device_t device;
 
     device = (rt_device_t)fd->fnode->data;
+#if defined(RT_USING_LWP) && defined(RT_USING_USERSPACE)
+    if (lwp_self() != RT_NULL)
+    {
+        int ret;
+
+        switch (cmd)
+        {
+        case RT_DEVICE_CTRL_CONFIG:
+        {
+            struct serial_configure kcfg;
+
+            if (args == RT_NULL ||
+                lwp_get_from_user(&kcfg, args, sizeof(kcfg)) != sizeof(kcfg))
+            {
+                return -EFAULT;
+            }
+            if (kcfg.baud_rate == 0)
+            {
+                return -RT_EINVAL;
+            }
+            return rt_device_control(device, cmd, &kcfg);
+        }
+        case FIONREAD:
+        {
+            rt_size_t recved = 0;
+
+            if (args == RT_NULL || !lwp_user_accessable(args, sizeof(recved)))
+            {
+                return -EFAULT;
+            }
+            ret = rt_device_control(device, cmd, &recved);
+            if (ret == RT_EOK &&
+                lwp_put_to_user(args, &recved, sizeof(recved)) != sizeof(recved))
+            {
+                return -EFAULT;
+            }
+            return ret;
+        }
+        case RT_DEVICE_CTRL_CONSOLE_OFLAG:
+        {
+            rt_uint16_t oflag = 0;
+
+            if (args == RT_NULL || !lwp_user_accessable(args, sizeof(oflag)))
+            {
+                return -EFAULT;
+            }
+            ret = rt_device_control(device, cmd, &oflag);
+            if (ret == RT_EOK &&
+                lwp_put_to_user(args, &oflag, sizeof(oflag)) != sizeof(oflag))
+            {
+                return -EFAULT;
+            }
+            return ret;
+        }
+        case RT_DEVICE_CTRL_SUSPEND:
+        case RT_DEVICE_CTRL_RESUME:
+            return rt_device_control(device, cmd, RT_NULL);
+#ifdef RT_FIOMMAP2
+        case RT_FIOMMAP2:
+            /* Only allow kernel-stack dfs_mmap2_args from lwp_mmap2() */
+            if (args == RT_NULL ||
+                (args >= (void *)USER_VADDR_START && args < (void *)USER_VADDR_TOP))
+            {
+                return -EFAULT;
+            }
+            return rt_device_control(device, cmd, args);
+#endif
+        case RT_DEVICE_CTRL_NOTIFY_SET:
+        default:
+            return -RT_ENOSYS;
+        }
+    }
+#endif
     switch (cmd)
     {
     case FIONREAD:
@@ -914,9 +992,17 @@ static rt_err_t rt_serial_control(struct rt_device *dev,
             break;
 
         case RT_DEVICE_CTRL_CONFIG:
-            if (args)
+            if (args == RT_NULL)
+            {
+                return -RT_EINVAL;
+            }
+            else
             {
                 struct serial_configure *pconfig = (struct serial_configure *) args;
+                if (pconfig->baud_rate == 0)
+                {
+                    return -RT_EINVAL;
+                }
                 if (pconfig->bufsz != serial->config.bufsz && serial->parent.ref_count)
                 {
                     /*can not change buffer size*/
@@ -926,8 +1012,12 @@ static rt_err_t rt_serial_control(struct rt_device *dev,
                 serial->config = *pconfig;
                 if (serial->parent.ref_count)
                 {
+                    if (serial->ops == RT_NULL || serial->ops->configure == RT_NULL)
+                    {
+                        return -RT_ENOSYS;
+                    }
                     /* serial device has been opened, to configure it */
-                    serial->ops->configure(serial, (struct serial_configure *) args);
+                    serial->ops->configure(serial, pconfig);
                 }
             }
 
@@ -951,6 +1041,11 @@ static rt_err_t rt_serial_control(struct rt_device *dev,
             {
                 rt_size_t recved = 0;
                 rt_base_t level;
+
+                if (args == RT_NULL)
+                {
+                    return -RT_EINVAL;
+                }
 
                 level = rt_hw_interrupt_disable();
                 recved = _serial_fifo_calc_recved_len(serial);
