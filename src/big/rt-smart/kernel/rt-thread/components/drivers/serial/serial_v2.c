@@ -26,6 +26,11 @@
 #ifdef RT_USING_POSIX_TERMIOS
 #include <termios.h>
 #endif
+#if defined(RT_USING_LWP) && defined(RT_USING_USERSPACE)
+#include <errno.h>
+#include <lwp.h>
+#include <lwp_user_mm.h>
+#endif
 
 #ifdef getc
 #undef getc
@@ -108,8 +113,117 @@ static int serial_fops_ioctl(struct dfs_fd *fd, int cmd, void *args)
         flags &= mask;
         fd->flags &= ~mask;
         fd->flags |= flags;
-        break;
+        return 0;
     }
+
+#if defined(RT_USING_LWP) && defined(RT_USING_USERSPACE)
+    if (lwp_self() != RT_NULL)
+    {
+        int ret;
+
+        switch (cmd)
+        {
+        case RT_DEVICE_CTRL_CONFIG:
+        {
+            struct serial_configure kcfg;
+
+            if (args == RT_NULL ||
+                lwp_get_from_user(&kcfg, args, sizeof(kcfg)) != sizeof(kcfg))
+            {
+                return -EFAULT;
+            }
+            if (kcfg.baud_rate == 0)
+            {
+                return -RT_EINVAL;
+            }
+            return rt_device_control(device, cmd, &kcfg);
+        }
+        case FIONREAD:
+        {
+            rt_size_t recved = 0;
+
+            if (args == RT_NULL || !lwp_user_accessable(args, sizeof(recved)))
+            {
+                return -EFAULT;
+            }
+            ret = rt_device_control(device, cmd, &recved);
+            if (ret == RT_EOK &&
+                lwp_put_to_user(args, &recved, sizeof(recved)) != sizeof(recved))
+            {
+                return -EFAULT;
+            }
+            return ret;
+        }
+        case RT_DEVICE_CTRL_CONSOLE_OFLAG:
+        {
+            rt_uint16_t oflag = 0;
+
+            if (args == RT_NULL || !lwp_user_accessable(args, sizeof(oflag)))
+            {
+                return -EFAULT;
+            }
+            ret = rt_device_control(device, cmd, &oflag);
+            if (ret == RT_EOK &&
+                lwp_put_to_user(args, &oflag, sizeof(oflag)) != sizeof(oflag))
+            {
+                return -EFAULT;
+            }
+            return ret;
+        }
+#ifdef RT_USING_POSIX_TERMIOS
+        case TCGETA:
+        {
+            struct termios ktio;
+
+            if (args == RT_NULL || !lwp_user_accessable(args, sizeof(ktio)))
+            {
+                return -EFAULT;
+            }
+            rt_memset(&ktio, 0, sizeof(ktio));
+            ret = rt_device_control(device, cmd, &ktio);
+            if (ret == RT_EOK &&
+                lwp_put_to_user(args, &ktio, sizeof(ktio)) != sizeof(ktio))
+            {
+                return -EFAULT;
+            }
+            return ret;
+        }
+        case TCSETA:
+        case TCSETAW:
+        case TCSETAF:
+        {
+            struct termios ktio;
+
+            if (args == RT_NULL ||
+                lwp_get_from_user(&ktio, args, sizeof(ktio)) != sizeof(ktio))
+            {
+                return -EFAULT;
+            }
+            return rt_device_control(device, cmd, &ktio);
+        }
+        case TCFLSH:
+        case TCXONC:
+            return rt_device_control(device, cmd, args);
+#endif
+        case RT_DEVICE_CTRL_SUSPEND:
+        case RT_DEVICE_CTRL_RESUME:
+            return rt_device_control(device, cmd, RT_NULL);
+#ifdef RT_FIOMMAP2
+        case RT_FIOMMAP2:
+            /* Only allow kernel-stack dfs_mmap2_args from lwp_mmap2() */
+            if (args == RT_NULL ||
+                (args >= (void *)USER_VADDR_START && args < (void *)USER_VADDR_TOP))
+            {
+                return -EFAULT;
+            }
+            return rt_device_control(device, cmd, args);
+#endif
+        case RT_DEVICE_CTRL_NOTIFY_SET:
+        default:
+            return -RT_ENOSYS;
+        }
+    }
+#endif
 
     return rt_device_control(device, cmd, args);
 }
@@ -1127,18 +1241,30 @@ static rt_err_t rt_serial_control(struct rt_device *dev,
             break;
 
         case RT_DEVICE_CTRL_CONFIG:
-            if (args != RT_NULL)
+            if (args == RT_NULL)
+            {
+                return -RT_EINVAL;
+            }
+            else
             {
                 struct serial_configure *pconfig = (struct serial_configure *) args;
+                if (pconfig->baud_rate == 0)
+                {
+                    return -RT_EINVAL;
+                }
                 if (((pconfig->rx_bufsz != serial->config.rx_bufsz) || (pconfig->tx_bufsz != serial->config.tx_bufsz))
                         && serial->parent.ref_count)
                 {
                     /*can not change buffer size*/
                     return -RT_EBUSY;
                 }
+                if (serial->ops == RT_NULL || serial->ops->configure == RT_NULL)
+                {
+                    return -RT_ENOSYS;
+                }
                 /* set serial configure */
                 serial->config = *pconfig;
-                serial->ops->configure(serial, (struct serial_configure *) args);
+                serial->ops->configure(serial, pconfig);
             }
 
             break;
@@ -1209,6 +1335,10 @@ static rt_err_t rt_serial_control(struct rt_device *dev,
                 config = serial->config;
 
                 baudrate = _get_baudrate(cfgetospeed(tio));
+                if (baudrate <= 0)
+                {
+                    return -RT_EINVAL;
+                }
                 config.baud_rate = baudrate;
 
                 switch (tio->c_cflag & CSIZE)
