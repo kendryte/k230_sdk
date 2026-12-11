@@ -3548,7 +3548,39 @@ int sys_getaddrinfo(const char *nodename,
     if (ret == 0)
     {
         /* set sockaddr */
+#ifdef RT_USING_USERSPACE
+        struct musl_sockaddr *u_addr = res->ai_addr;
+
+        if (u_addr != NULL)
+        {
+            if (!lwp_user_accessable((void *)u_addr, sizeof(*u_addr)))
+            {
+                sal_freeaddrinfo(k_res);
+                k_res = NULL;
+                SET_ERRNO(EFAULT);
+                ret = -1;
+                goto exit;
+            }
+
+            if (k_res->ai_addr != NULL)
+            {
+                struct musl_sockaddr k_addr;
+
+                rt_memset(&k_addr, 0, sizeof(k_addr));
+                sockaddr_tomusl(k_res->ai_addr, &k_addr);
+                if (lwp_put_to_user(u_addr, &k_addr, sizeof(k_addr)) != sizeof(k_addr))
+                {
+                    sal_freeaddrinfo(k_res);
+                    k_res = NULL;
+                    SET_ERRNO(EFAULT);
+                    ret = -1;
+                    goto exit;
+                }
+            }
+        }
+#else
         sockaddr_tomusl(k_res->ai_addr, res->ai_addr);
+#endif
         res->ai_addrlen = k_res->ai_addrlen;
 
         /* set up addrinfo */
